@@ -27,9 +27,38 @@ implement before moving on.
 
 - [Stage 1: BPE Tokenizer](./01_tokenizer.md) — complete
 - [Stage 2: Tensors](./02_tensors.md) — complete
+- [Stage 3: Embeddings](./03_embeddings.md) — complete
 
 ## Next up
 
-Embeddings — mapping token IDs to dense vectors of floats. This is the entry point
-of the neural network: raw token IDs go in, dense vectors come out. Uses the
-tokenizer (stage 1) and tensor (stage 2) together.
+The transformer block. Each block contains four components, and we'll build them
+in this order:
+
+1. **Layer normalization** — normalize values in each row to mean 0, variance 1,
+   then apply learned scale/shift. Small and self-contained, good warmup. Needed
+   before and after attention in each transformer block.
+
+2. **Multi-head self-attention** — the core of the transformer. Each token looks
+   at every other token and decides how much to attend to it. This is the big one
+   conceptually and in code. Involves Q/K/V projections, scaled dot-product
+   attention, masking (for autoregressive/causal models), and splitting into
+   multiple heads.
+
+3. **Feed-forward network** — a two-layer MLP (linear → activation → linear)
+   applied independently to each token position. Simpler than attention but where
+   a large fraction of the model's parameters live.
+
+4. **Residual connections** — skip connections that add each sub-layer's input to
+   its output. Simple mechanically (just tensor addition) but architecturally
+   critical for training deep networks.
+
+Once these four pieces are wired into a single transformer block, we stack N
+blocks to form the full model, add a final output projection layer, and we have
+a complete forward pass capable of inference.
+
+## Open questions
+
+- **Training vs. inference only?** — undecided whether to implement backpropagation
+  and training, or just build the forward pass and load pretrained weights. The
+  architecture is the same either way until the full forward pass is complete, so
+  the decision can wait. Leaning toward doing everything if scope is manageable.
