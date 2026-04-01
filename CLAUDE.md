@@ -28,6 +28,7 @@ implement before moving on.
 - [Stage 1: BPE Tokenizer](./01_tokenizer.md) — complete
 - [Stage 2: Tensors](./02_tensors.md) — complete
 - [Stage 3: Embeddings](./03_embeddings.md) — complete
+- [Stage 4: Layer Normalization](./04_layer_norm.md) — complete
 
 ## Next up
 
