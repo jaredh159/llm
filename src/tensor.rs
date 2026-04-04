@@ -1,5 +1,7 @@
 #![allow(dead_code, unused_variables)]
 
+use std::fmt;
+
 #[derive(Debug, Clone)]
 pub struct Tensor {
   data: Vec<f32>,
@@ -45,6 +47,11 @@ impl Tensor {
     &self.data
   }
 
+  /// Returns the size of the given dimension.
+  pub fn dim(&self, dim: usize) -> usize {
+    self.shape[dim]
+  }
+
   /// Sets the element at the given coordinates.
   /// Panics if the number of indices doesn't match the rank,
   /// or if any index is out of bounds.
@@ -64,11 +71,62 @@ impl Tensor {
   /// Panics if the tensor is not 2D or the row index is out of bounds.
   pub fn row(&self, index: usize) -> Tensor {
     assert!(self.shape.len() == 2);
-    let row_len = self.shape[1];
+    let row_len = self.dim(1);
     Tensor::new(
       self.data[index * row_len..index * row_len + row_len].to_vec(),
       vec![row_len],
     )
+  }
+
+  pub fn rows(&self) -> impl Iterator<Item = &[f32]> {
+    assert!(self.shape.len() == 2);
+    let row_len = self.dim(1);
+    self.data.chunks(row_len)
+  }
+
+  /// Extract a range of columns from a 2D tensor.
+  /// Returns a new tensor of shape [num_rows, end - start].
+  /// Panics if not 2D or column indices are out of bounds.
+  pub fn slice_cols(&self, start: usize, end: usize) -> Tensor {
+    assert!(self.shape.len() == 2);
+    let num_rows = self.dim(0);
+    let mut data = Vec::with_capacity(num_rows * (end - start));
+    for row in self.rows() {
+      for i in start..end {
+        data.push(row[i]);
+      }
+    }
+    Tensor::new(data, vec![num_rows, end - start])
+  }
+
+  /// Concatenate multiple 2D tensors along columns (axis 1).
+  /// All tensors must have the same number of rows.
+  /// E.g. two [3, 2] tensors → one [3, 4] tensor.
+  pub fn concat_cols(tensors: &[Tensor]) -> Tensor {
+    let num_rows = tensors[0].dim(0);
+    let num_result_cols = tensors
+      .iter()
+      .map(|t| {
+        assert!(t.shape().len() == 2);
+        assert!(t.dim(0) == num_rows);
+        t.dim(1)
+      })
+      .sum::<usize>();
+    let mut result = Tensor::zeros(vec![num_rows, num_result_cols]);
+    let mut t_offset = 0;
+    for tensor in tensors {
+      for row_idx in 0..tensor.dim(0) {
+        for col_idx in 0..tensor.dim(1) {
+          result.set(
+            &[row_idx, t_offset + col_idx],
+            tensor.get(&[row_idx, col_idx]),
+          );
+        }
+      }
+
+      t_offset += tensor.dim(1);
+    }
+    result
   }
 
   /// Element-wise subtraction. Panics if shapes don't match.
@@ -139,6 +197,57 @@ impl Tensor {
       index += self.strides[i] * dim;
     }
     index
+  }
+}
+
+impl fmt::Display for Tensor {
+  fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match self.shape.len() {
+      0 => write!(f, "{:.3}", self.data[0]),
+      1 => {
+        write!(f, "[")?;
+        for (i, v) in self.data.iter().enumerate() {
+          if i > 0 {
+            write!(f, ", ")?;
+          }
+          write!(f, "{v:>8.3}")?;
+        }
+        write!(f, "]")
+      }
+      2 => {
+        let rows = self.shape[0];
+        let cols = self.shape[1];
+        writeln!(f, "Tensor [{rows}x{cols}]:")?;
+        for r in 0..rows {
+          write!(f, "  [")?;
+          for c in 0..cols {
+            if c > 0 {
+              write!(f, ", ")?;
+            }
+            write!(f, "{:>8.3}", self.data[r * cols + c])?;
+          }
+          if r < rows - 1 {
+            writeln!(f, "]")?;
+          } else {
+            write!(f, "]")?;
+          }
+        }
+        Ok(())
+      }
+      _ => {
+        write!(f, "Tensor {:?} [", self.shape)?;
+        for (i, v) in self.data.iter().enumerate().take(20) {
+          if i > 0 {
+            write!(f, ", ")?;
+          }
+          write!(f, "{v:.3}")?;
+        }
+        if self.data.len() > 20 {
+          write!(f, ", ...")?;
+        }
+        write!(f, "]")
+      }
+    }
   }
 }
 
@@ -263,6 +372,36 @@ mod tests {
       c.data(),
       &[21.0, 24.0, 27.0, 47.0, 54.0, 61.0, 73.0, 84.0, 95.0]
     );
+  }
+
+  #[test]
+  fn slice_cols_from_2d_tensor() {
+    // [1, 2, 3, 4]
+    // [5, 6, 7, 8]
+    let t = Tensor::new(vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0], vec![2, 4]);
+    // Grab columns 1..3 (i.e. columns 1 and 2)
+    let sliced = t.slice_cols(1, 3);
+    assert_eq!(sliced.shape(), &[2, 2]);
+    assert_eq!(sliced.data(), &[2.0, 3.0, 6.0, 7.0]);
+    // Grab first 2 columns
+    let first = t.slice_cols(0, 2);
+    assert_eq!(first.shape(), &[2, 2]);
+    assert_eq!(first.data(), &[1.0, 2.0, 5.0, 6.0]);
+    // Grab last 2 columns
+    let last = t.slice_cols(2, 4);
+    assert_eq!(last.shape(), &[2, 2]);
+    assert_eq!(last.data(), &[3.0, 4.0, 7.0, 8.0]);
+  }
+
+  #[test]
+  fn concat_cols_two_tensors() {
+    // [1, 2]  concat  [5, 6]  →  [1, 2, 5, 6]
+    // [3, 4]          [7, 8]     [3, 4, 7, 8]
+    let a = Tensor::new(vec![1.0, 2.0, 3.0, 4.0], vec![2, 2]);
+    let b = Tensor::new(vec![5.0, 6.0, 7.0, 8.0], vec![2, 2]);
+    let c = Tensor::concat_cols(&[a, b]);
+    assert_eq!(c.shape(), &[2, 4]);
+    assert_eq!(c.data(), &[1.0, 2.0, 5.0, 6.0, 3.0, 4.0, 7.0, 8.0]);
   }
 
   #[test]

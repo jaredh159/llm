@@ -22,12 +22,10 @@ impl LayerNorm {
   /// Apply layer normalization to a 2D tensor of shape [seq_len, dim].
   /// Each row is normalized independently. Returns a new tensor of the same shape.
   pub fn forward(&self, input: &Tensor) -> Tensor {
-    let num_rows = input.shape()[0];
+    let mut data = vec![0.0; input.data().len()];
     let num_cols = input.shape()[1];
-    let mut data = vec![0.0; num_rows * num_cols];
-    for row_idx in 0..num_rows {
+    for (row_idx, row) in input.rows().enumerate() {
       let row_start = row_idx * num_cols;
-      let row = &input.data()[row_start..row_start + num_cols];
       let mean = row.iter().copied().sum::<f32>() / num_cols as f32;
       let variance = row
         .iter()
