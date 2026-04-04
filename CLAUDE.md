@@ -29,6 +29,7 @@ implement before moving on.
 - [Stage 2: Tensors](./02_tensors.md) — complete
 - [Stage 3: Embeddings](./03_embeddings.md) — complete
 - [Stage 4: Layer Normalization](./04_layer_norm.md) — complete
+- [Stage 5: Multi-Head Self-Attention](./05_attention.md) — complete
 
 ## Next up
 
