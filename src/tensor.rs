@@ -4,9 +4,9 @@ use std::fmt;
 
 #[derive(Debug, Clone)]
 pub struct Tensor {
-  data: Vec<f32>,
-  shape: Vec<usize>,
-  strides: Vec<usize>,
+  pub(crate) data: Vec<f32>,
+  pub(crate) shape: Vec<usize>,
+  pub(crate) strides: Vec<usize>,
 }
 
 impl Tensor {

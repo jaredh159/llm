@@ -30,6 +30,7 @@ implement before moving on.
 - [Stage 3: Embeddings](./03_embeddings.md) — complete
 - [Stage 4: Layer Normalization](./04_layer_norm.md) — complete
 - [Stage 5: Multi-Head Self-Attention](./05_attention.md) — complete
+- [Stage 6: Feed-Forward Network](./06_ffn.md) — complete
 
 ## Next up
 
