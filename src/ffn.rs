@@ -7,11 +7,11 @@ use crate::tensor::Tensor;
 
 pub struct FeedForward {
   // expansion layer
-  w1: Tensor, // (learned) [d_model, d_ff]
-  b1: Tensor, // (learned) [d_ff]
+  pub w1: Tensor, // (learned) [d_model, d_ff]
+  pub b1: Tensor, // (learned) [d_ff]
   // compression layer
-  w2: Tensor, // (learned) [d_ff, d_model]
-  b2: Tensor, // (learned) [d_model]
+  pub w2: Tensor, // (learned) [d_ff, d_model]
+  pub b2: Tensor, // (learned) [d_model]
 }
 
 impl FeedForward {
