@@ -2,14 +2,14 @@ use crate::tensor::Tensor;
 
 pub struct MultiHeadAttention {
   /// all *query* weights, 1 col per head
-  w_q: Tensor,
+  pub w_q: Tensor,
   /// all *key* weights, 1 col per head
-  w_k: Tensor,
+  pub w_k: Tensor,
   /// all *value* weights, 1 col per head
-  w_v: Tensor,
+  pub w_v: Tensor,
   /// output matrix to combine results from n_heads back into one
-  w_o: Tensor,
-  num_heads: usize,
+  pub w_o: Tensor,
+  pub num_heads: usize,
 }
 
 impl MultiHeadAttention {

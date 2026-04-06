@@ -31,33 +31,18 @@ implement before moving on.
 - [Stage 4: Layer Normalization](./04_layer_norm.md) — complete
 - [Stage 5: Multi-Head Self-Attention](./05_attention.md) — complete
 - [Stage 6: Feed-Forward Network](./06_ffn.md) — complete
+- [Stage 7: Transformer Block](./07_transformer_block.md) — complete
 
 ## Next up
 
-The transformer block. Each block contains four components, and we'll build them
-in this order:
+The full GPT model. Stack N transformer blocks and wire in embeddings and output
+projection to get a complete forward pass:
 
-1. **Layer normalization** — normalize values in each row to mean 0, variance 1,
-   then apply learned scale/shift. Small and self-contained, good warmup. Needed
-   before and after attention in each transformer block.
+1. **Model struct** — holds token embeddings, positional embeddings, a
+   `Vec<TransformerBlock>`, a final layer norm, and an output projection matrix.
 
-2. **Multi-head self-attention** — the core of the transformer. Each token looks
-   at every other token and decides how much to attend to it. This is the big one
-   conceptually and in code. Involves Q/K/V projections, scaled dot-product
-   attention, masking (for autoregressive/causal models), and splitting into
-   multiple heads.
-
-3. **Feed-forward network** — a two-layer MLP (linear → activation → linear)
-   applied independently to each token position. Simpler than attention but where
-   a large fraction of the model's parameters live.
-
-4. **Residual connections** — skip connections that add each sub-layer's input to
-   its output. Simple mechanically (just tensor addition) but architecturally
-   critical for training deep networks.
-
-Once these four pieces are wired into a single transformer block, we stack N
-blocks to form the full model, add a final output projection layer, and we have
-a complete forward pass capable of inference.
+2. **Forward pass** — embed tokens → add positional embeddings → pass through
+   N transformer blocks → final layer norm → project to vocabulary logits.
 
 ## Open questions
 
