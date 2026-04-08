@@ -58,7 +58,7 @@ impl MultiHeadAttention {
 /// Q: [seq_len, d_k], K: [seq_len, d_k], V: [seq_len, d_v]
 /// Returns [seq_len, d_v]
 pub fn attention(q: &Tensor, k: &Tensor, v: &Tensor) -> Tensor {
-  softmax(&causal_mask(&attention_scores(q, k))).matmul(v)
+  causal_mask(&attention_scores(q, k)).softmax().matmul(v)
 }
 
 /// Apply causal mask: set scores above the diagonal to -infinity,
@@ -83,21 +83,6 @@ pub fn attention_scores(q: &Tensor, k: &Tensor) -> Tensor {
     .scale(1.0 / (q.shape()[1] as f32).sqrt())
 }
 
-/// Apply softmax to each row of a 2D tensor.
-/// Each row becomes a probability distribution (all positive, sums to 1).
-pub fn softmax(input: &Tensor) -> Tensor {
-  assert!(input.shape().len() == 2);
-  let mut data = Vec::with_capacity(input.data().len());
-  for row in input.rows() {
-    // subtract the max to avoid overflowing f32
-    let max = row.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-    let row_exp: Vec<_> = row.iter().copied().map(|v| (v - max).exp()).collect();
-    let sum = row_exp.iter().sum::<f32>();
-    data.extend(row_exp.iter().copied().map(|v| v / sum));
-  }
-  Tensor::new(data, input.shape().to_vec())
-}
-
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -109,7 +94,7 @@ mod tests {
     // sum ≈ 30.1929
     // result ≈ [0.0900, 0.2447, 0.6652]
     let input = Tensor::new(vec![1.0, 2.0, 3.0], vec![1, 3]);
-    let output = softmax(&input);
+    let output = input.softmax();
     assert_eq!(output.shape(), &[1, 3]);
     let data = output.data();
     assert!((data[0] - 0.0900).abs() < 1e-3);
@@ -130,7 +115,7 @@ mod tests {
       ],
       vec![2, 3],
     );
-    let output = softmax(&input);
+    let output = input.softmax();
     assert_eq!(output.shape(), &[2, 3]);
     let data = output.data();
     // row 0: same as single-row test
@@ -148,7 +133,7 @@ mod tests {
     // Large values would overflow f32 with naive e^x.
     // softmax result should still be valid probabilities.
     let input = Tensor::new(vec![1000.0, 1001.0, 1002.0], vec![1, 3]);
-    let output = softmax(&input);
+    let output = input.softmax();
     let data = output.data();
     // Same relative differences as [0, 1, 2], so same result as [1, 2, 3]
     assert!((data[0] - 0.0900).abs() < 1e-3);
