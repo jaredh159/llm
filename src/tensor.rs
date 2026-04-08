@@ -67,6 +67,13 @@ impl Tensor {
     self.data[self.index(indices)]
   }
 
+  /// Reshape the tensor to a new shape. Total number of elements must stay the same.
+  /// Returns a new tensor with the same data but different shape.
+  pub fn reshape(&self, new_shape: Vec<usize>) -> Tensor {
+    assert!(self.data.len() == new_shape.iter().product());
+    Tensor::new(self.data.clone(), new_shape)
+  }
+
   /// Extract a row from a 2D tensor, returning a 1D tensor.
   /// Panics if the tensor is not 2D or the row index is out of bounds.
   pub fn row(&self, index: usize) -> Tensor {
@@ -142,6 +149,20 @@ impl Tensor {
   /// Element-wise addition. Panics if shapes don't match.
   pub fn add(&self, other: &Tensor) -> Tensor {
     self.elem_wise_op(other, |(a, b)| a + b)
+  }
+
+  /// Apply softmax to each row of a 2D tensor.
+  /// Each row becomes a probability distribution (all positive, sums to 1).
+  pub fn softmax(&self) -> Tensor {
+    assert!(self.shape.len() == 2);
+    let mut data = Vec::with_capacity(self.data.len());
+    for row in self.rows() {
+      let max = row.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+      let row_exp: Vec<_> = row.iter().copied().map(|v| (v - max).exp()).collect();
+      let sum = row_exp.iter().sum::<f32>();
+      data.extend(row_exp.iter().copied().map(|v| v / sum));
+    }
+    Tensor::new(data, self.shape.to_vec())
   }
 
   /// Matrix multiplication. Both tensors must be 2D.
@@ -287,6 +308,20 @@ mod tests {
     let t = Tensor::ones(vec![3, 2]);
     assert_eq!(t.shape(), &[3, 2]);
     assert_eq!(t.data(), &[1.0, 1.0, 1.0, 1.0, 1.0, 1.0]);
+  }
+
+  #[test]
+  fn reshape_tensor() {
+    let t = Tensor::new(vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0], vec![2, 3]);
+    let r = t.reshape(vec![3, 2]);
+    assert_eq!(r.shape(), &[3, 2]);
+    assert_eq!(r.data(), &[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
+
+    // 1D to 2D
+    let t2 = Tensor::new(vec![1.0, 2.0, 3.0], vec![3]);
+    let r2 = t2.reshape(vec![1, 3]);
+    assert_eq!(r2.shape(), &[1, 3]);
+    assert_eq!(r2.data(), &[1.0, 2.0, 3.0]);
   }
 
   #[test]
