@@ -8,6 +8,8 @@ pub mod gpt;
 pub mod layer_norm;
 pub mod loss;
 pub mod tensor;
+#[cfg(test)]
+pub mod test_utils;
 pub mod tokenizer;
 pub mod training;
 pub mod transformer_block;

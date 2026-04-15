@@ -106,6 +106,36 @@ impl Tensor {
     Tensor::new(data, vec![num_rows, end - start])
   }
 
+  /// Gradient of `slice_cols` with respect to its input.
+  ///
+  /// Given `Y = X.slice_cols(start, end)` where `X` has shape `[M, N]` and
+  /// `Y` has shape `[M, end - start]`, plus an upstream gradient `dL/dY`,
+  /// returns `dL/dX` of shape `[M, N]`.
+  ///
+  /// Columns outside `start..end` had zero effect on the output, so their
+  /// gradients are 0. Columns inside `start..end` were passed through
+  /// unchanged (derivative 1), so their gradients equal the upstream gradient.
+  ///
+  /// In effect: zero-pad `dL/dY` back to the original width, placing it at
+  /// columns `start..start + dL/dY.dim(1)`.
+  ///
+  /// - `d_output`:      the upstream gradient `dL/dY`, shape `[M, end - start]`.
+  /// - `original_cols`: the number of columns `N` in the original input `X`.
+  /// - `start`:         the column offset where the slice began.
+  ///
+  /// Returns `d_input` of shape `[M, original_cols]`.
+  pub fn slice_cols_backward(d_output: &Tensor, original_cols: usize, start: usize) -> Tensor {
+    let mut out = Tensor::zeros(vec![d_output.dim(0), original_cols]);
+    let num_rows = d_output.dim(0);
+    let end = start + d_output.dim(1);
+    for row_idx in 0..num_rows {
+      for col_idx in start..end {
+        out.data[row_idx * original_cols + col_idx] = d_output.get(&[row_idx, col_idx - start]);
+      }
+    }
+    out
+  }
+
   /// Concatenate multiple 2D tensors along columns (axis 1).
   /// All tensors must have the same number of rows.
   /// E.g. two [3, 2] tensors → one [3, 4] tensor.
@@ -134,6 +164,33 @@ impl Tensor {
       t_offset += tensor.dim(1);
     }
     result
+  }
+
+  /// Gradient of `concat_cols` with respect to each of its input tensors.
+  ///
+  /// Given that the forward `concat_cols` glued `N` tensors side by side into
+  /// one wide matrix, the backward slices the upstream gradient back apart —
+  /// one chunk per original tensor.
+  ///
+  /// Each column of the concatenated output came from exactly one input tensor
+  /// with derivative 1, so the gradient for input `k` is just the slice of
+  /// `dL/dout` corresponding to its columns.
+  ///
+  /// - `d_output`:  the upstream gradient, shape `[M, total_cols]`.
+  /// - `col_sizes`: the number of columns in each original tensor, in order.
+  ///                Must sum to `d_output.dim(1)`.
+  ///
+  /// Returns a `Vec<Tensor>`, one per original input, with shapes
+  /// `[M, col_sizes[0]]`, `[M, col_sizes[1]]`, etc.
+  pub fn concat_cols_backward(d_output: &Tensor, col_sizes: &[usize]) -> Vec<Tensor> {
+    // col_sizes.iter().map(|col_size| )
+    let mut out = Vec::with_capacity(col_sizes.len());
+    let mut acc = 0;
+    for col_size in col_sizes {
+      out.push(d_output.slice_cols(acc, acc + *col_size));
+      acc += col_size;
+    }
+    out
   }
 
   /// Element-wise subtraction. Panics if shapes don't match.
@@ -165,6 +222,50 @@ impl Tensor {
     Tensor::new(data, self.shape.to_vec())
   }
 
+  /// Gradient of row-wise `softmax` with respect to its input.
+  ///
+  /// Given `s = softmax(x)` (row-wise over a 2D tensor) and an upstream gradient
+  /// `dL/ds`, returns `dL/dx`.
+  ///
+  /// Each row of softmax depends on every element in that row (because of the
+  /// sum in the denominator), so the per-row Jacobian is a dense `N × N` matrix.
+  /// But the Jacobian-vector product collapses cleanly — for each row:
+  ///
+  /// ```text
+  ///     c       = Σ_i  (dL/ds_i · s_i)       (a scalar, one per row)
+  ///     dL/dx_j = s_j · ( dL/ds_j − c )
+  /// ```
+  ///
+  /// So per row: compute one dot product, then an element-wise pass. No
+  /// Jacobian matrix ever needs to be built.
+  ///
+  /// Expressed in terms of the softmax **output** `s` rather than the input `x`
+  /// because the collapsed formula only references `s` — and in practice the
+  /// caller will already have `s` from the forward pass.
+  ///
+  /// - `softmax_output`: the tensor `s = softmax(x)` from the forward pass.
+  /// - `d_output`:       the upstream gradient `dL/ds`, same shape as `softmax_output`.
+  ///
+  /// Returns `d_input` with the same shape as `softmax_output`.
+  pub fn softmax_backward(softmax_output: &Tensor, d_output: &Tensor) -> Tensor {
+    let mut data = vec![];
+    for (d_output_row, softmax_output_row) in d_output.rows().zip(softmax_output.rows()) {
+      let c = d_output_row
+        .iter()
+        .zip(softmax_output_row)
+        .map(|(o, s)| o * s)
+        .sum::<f32>();
+      data.extend(
+        d_output_row
+          .iter()
+          .zip(softmax_output_row)
+          .map(|(o, s)| s * (o - c)),
+      );
+    }
+
+    Tensor::new(data, softmax_output.shape().to_vec())
+  }
+
   /// Matrix multiplication. Both tensors must be 2D.
   /// [M, K] × [K, N] → [M, N]. Panics if inner dimensions don't match.
   pub fn matmul(&self, other: &Tensor) -> Tensor {
@@ -182,6 +283,55 @@ impl Tensor {
     t
   }
 
+  /// Gradient of `matmul` with respect to its two inputs.
+  ///
+  /// Given `Y = A @ B` and an upstream gradient `dL/dY`, returns
+  /// `(dL/dA, dL/dB)` — the gradients with respect to each input of the matmul.
+  ///
+  /// The formulas (derived from the chain rule, with a lot of Jacobian algebra
+  /// that collapses into two clean matmuls):
+  ///
+  /// ```text
+  ///     dL/dA = dL/dY  @  B^T     (shape matches A)
+  ///     dL/dB = A^T    @  dL/dY   (shape matches B)
+  /// ```
+  ///
+  /// - `a`: the left operand of the original matmul, shape `[M, K]`.
+  /// - `b`: the right operand of the original matmul, shape `[K, N]`.
+  /// - `d_output`: the upstream gradient `dL/dY`, shape `[M, N]`.
+  ///
+  /// Returns `(d_a, d_b)` where `d_a` has shape `[M, K]` and `d_b` has shape `[K, N]`.
+  pub fn matmul_backward(a: &Tensor, b: &Tensor, d_output: &Tensor) -> (Tensor, Tensor) {
+    (
+      d_output.matmul(&b.transpose()),
+      a.transpose().matmul(d_output),
+    )
+  }
+
+  /// Gradient of element-wise `add` with respect to its two inputs.
+  ///
+  /// Given `y = a + b` and an upstream gradient `dL/dy`, returns `(dL/da, dL/db)`.
+  ///
+  /// Because each output element depends on its corresponding input elements with
+  /// derivative 1, the chain rule collapses to the identity: both downstream
+  /// gradients are equal to the upstream gradient.
+  ///
+  /// ```text
+  ///     dL/da = dL/dy
+  ///     dL/db = dL/dy
+  /// ```
+  ///
+  /// Note that neither `a` nor `b` is needed — the operation has no dependence
+  /// on its inputs' values, only their (matching) shapes, which are implicit in
+  /// `d_output`.
+  ///
+  /// - `d_output`: the upstream gradient `dL/dy`.
+  ///
+  /// Returns `(d_a, d_b)`, each with the same shape as `d_output`.
+  pub fn add_backward(d_output: &Tensor) -> (Tensor, Tensor) {
+    (d_output.clone(), d_output.clone())
+  }
+
   /// Transpose a 2D tensor (swap rows and columns).
   /// Panics if the tensor is not 2D.
   pub fn transpose(&self) -> Tensor {
@@ -195,12 +345,61 @@ impl Tensor {
     t
   }
 
+  /// Gradient of `transpose` with respect to its input.
+  ///
+  /// Given `Y = X^T` and an upstream gradient `dL/dY`, returns `dL/dX`.
+  ///
+  /// `transpose` is a pure rearrangement — each output element comes from
+  /// exactly one input element with derivative 1 — so the gradient at input
+  /// position `[i, j]` is just the upstream gradient at output position
+  /// `[j, i]`. Which is itself another transpose:
+  ///
+  /// ```text
+  ///     dL/dX = (dL/dY)^T
+  /// ```
+  ///
+  /// The general rule for any "just moves elements around" op: **the backward
+  /// is the forward applied in reverse.** (This is why `transpose_backward`
+  /// doesn't need the original input.)
+  ///
+  /// - `d_output`: the upstream gradient `dL/dY`.
+  ///
+  /// Returns `d_input` with the transposed shape of `d_output`.
+  pub fn transpose_backward(d_output: &Tensor) -> Tensor {
+    d_output.transpose()
+  }
+
   /// Multiply every element by a scalar.
   pub fn scale(&self, scalar: f32) -> Tensor {
     Tensor::new(
       self.data.iter().map(|el| el * scalar).collect(),
       self.shape.clone(),
     )
+  }
+
+  /// Gradient of `scale` with respect to its tensor input.
+  ///
+  /// Given `y = α · x` (where α is a plain `f32` constant, not a learnable
+  /// parameter) and an upstream gradient `dL/dy`, returns `dL/dx`.
+  ///
+  /// The local derivative is element-wise constant: `dy_i/dx_i = α`. So by
+  /// the chain rule:
+  ///
+  /// ```text
+  ///     dL/dx = α · dL/dy
+  /// ```
+  ///
+  /// Only one gradient is returned because `α` isn't a learnable parameter —
+  /// it's a hardcoded constant (e.g. `1/sqrt(d_k)` inside attention), so we
+  /// don't need a `dL/dα`. The backward doesn't need the original `x` either,
+  /// since the formula doesn't reference it — only the scalar we multiplied by.
+  ///
+  /// - `d_output`: the upstream gradient `dL/dy`.
+  /// - `scalar`:   the same `α` that was used in the forward `scale` call.
+  ///
+  /// Returns `d_input` with the same shape as `d_output`.
+  pub fn scale_backward(d_output: &Tensor, scalar: f32) -> Tensor {
+    d_output.scale(scalar)
   }
 
   fn elem_wise_op(&self, other: &Tensor, f: impl Fn((&f32, &f32)) -> f32) -> Tensor {
@@ -437,6 +636,202 @@ mod tests {
     let c = Tensor::concat_cols(&[a, b]);
     assert_eq!(c.shape(), &[2, 4]);
     assert_eq!(c.data(), &[1.0, 2.0, 5.0, 6.0, 3.0, 4.0, 7.0, 8.0]);
+  }
+
+  #[test]
+  fn concat_cols_backward_slices_gradient_back_apart() {
+    // Forward: concat_cols([A, B, C]) where
+    //   A = [[1, 2],     B = [[5]],     C = [[8, 9]]
+    //        [3, 4]]          [6]]           [10, 11]]
+    //
+    //   result = [[1, 2, 5, 8, 9],
+    //             [3, 4, 6, 10, 11]]     (shape [2, 5])
+    //
+    // Upstream gradient:
+    //   dL/dout = [[10, 20, 30, 40, 50],
+    //              [60, 70, 80, 90, 100]]   (shape [2, 5])
+    //
+    // Backward slices it back into chunks of width [2, 1, 2]:
+    //
+    //   dL/dA = [[10, 20],      dL/dB = [[30],      dL/dC = [[40, 50],
+    //            [60, 70]]               [80]]                [90, 100]]
+    let d_output = Tensor::new(
+      vec![10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0, 100.0],
+      vec![2, 5],
+    );
+    let grads = Tensor::concat_cols_backward(&d_output, &[2, 1, 2]);
+    assert_eq!(grads.len(), 3);
+    assert_eq!(grads[0].shape(), &[2, 2]);
+    assert_eq!(grads[0].data(), &[10.0, 20.0, 60.0, 70.0]);
+    assert_eq!(grads[1].shape(), &[2, 1]);
+    assert_eq!(grads[1].data(), &[30.0, 80.0]);
+    assert_eq!(grads[2].shape(), &[2, 2]);
+    assert_eq!(grads[2].data(), &[40.0, 50.0, 90.0, 100.0]);
+  }
+
+  #[test]
+  fn slice_cols_backward_zero_pads_gradient_back_to_original_width() {
+    // Forward: X = [[1, 2, 3, 4],       slice_cols(1, 3) produces:
+    //               [5, 6, 7, 8]]       Y = [[2, 3],
+    //                                        [6, 7]]
+    //
+    // Upstream gradient:
+    //
+    //   dL/dY = [[10, 20],
+    //            [30, 40]]               (shape [2, 2])
+    //
+    // Backward: place dL/dY at columns 1..3, zeros elsewhere.
+    //
+    //   dL/dX = [[ 0, 10, 20,  0],
+    //            [ 0, 30, 40,  0]]       (shape [2, 4])
+    let d_output = Tensor::new(vec![10.0, 20.0, 30.0, 40.0], vec![2, 2]);
+    let d_input = Tensor::slice_cols_backward(&d_output, 4, 1);
+    assert_eq!(d_input.shape(), &[2, 4]);
+    assert_eq!(
+      d_input.data(),
+      &[0.0, 10.0, 20.0, 0.0, 0.0, 30.0, 40.0, 0.0]
+    );
+  }
+
+  #[test]
+  fn transpose_backward_is_just_another_transpose() {
+    // Forward:  X = [[1, 2, 3],         Y = X^T = [[1, 4],
+    //                [4, 5, 6]]                    [2, 5],
+    //                                              [3, 6]]
+    //
+    // Pretend the upstream gradient dL/dY is:
+    //
+    //   dY = [[10, 40],
+    //         [20, 50],
+    //         [30, 60]]                  (shape [3, 2], matches Y)
+    //
+    // Then dL/dX = (dL/dY)^T:
+    //
+    //   dX = [[10, 20, 30],
+    //         [40, 50, 60]]              (shape [2, 3], matches X)
+    //
+    // Note the element at dY[i,j] ends up at dX[j,i] — exactly the inverse
+    // of the forward's position mapping.
+    let d_output = Tensor::new(vec![10.0, 40.0, 20.0, 50.0, 30.0, 60.0], vec![3, 2]);
+    let d_input = Tensor::transpose_backward(&d_output);
+    assert_eq!(d_input.shape(), &[2, 3]);
+    assert_eq!(d_input.data(), &[10.0, 20.0, 30.0, 40.0, 50.0, 60.0]);
+  }
+
+  #[test]
+  fn softmax_backward_two_rows_hand_computed() {
+    // Two rows, independent. We pretend the softmax forward has already been
+    // run and we were handed these outputs — softmax_backward never looks at
+    // the input x, only at s = softmax(x).
+    //
+    // Row 0:  s  = [0.5, 0.25, 0.25]    (a valid prob distribution, sums to 1)
+    //         dy = [2.0, 4.0, 8.0]      (upstream gradient)
+    //
+    //   c = 0.5*2 + 0.25*4 + 0.25*8 = 1 + 1 + 2 = 4
+    //   dx_0 = 0.5  * (2 - 4) = -1.0
+    //   dx_1 = 0.25 * (4 - 4) =  0.0
+    //   dx_2 = 0.25 * (8 - 4) =  1.0
+    //
+    //   row 0 d_input = [-1.0, 0.0, 1.0]
+    //
+    //   Sanity check: the row sums to 0. That's a general property of
+    //   softmax_backward — the output gradients of any row always sum to
+    //   zero, because softmax outputs live on a simplex (they're constrained
+    //   to sum to 1), so there's no direction in input-space that shifts all
+    //   outputs uniformly.
+    //
+    // Row 1:  s  = [0.25, 0.5, 0.25]    (different distribution from row 0)
+    //         dy = [1.0, 1.0, 1.0]      (a uniform upstream gradient)
+    //
+    //   c = 0.25 + 0.5 + 0.25 = 1
+    //   dx_j = s_j * (1 - 1) = 0  for every j
+    //
+    //   row 1 d_input = [0.0, 0.0, 0.0]
+    //
+    //   This is the extreme case of the simplex property: if you push every
+    //   output of a softmax by the *same* amount, the softmax input doesn't
+    //   change at all — so the gradient is zero. A free cross-check that
+    //   row 1 is being handled independently of row 0.
+    let softmax_output = Tensor::new(vec![0.5, 0.25, 0.25, 0.25, 0.5, 0.25], vec![2, 3]);
+    let d_output = Tensor::new(vec![2.0, 4.0, 8.0, 1.0, 1.0, 1.0], vec![2, 3]);
+    let d_input = Tensor::softmax_backward(&softmax_output, &d_output);
+    assert_eq!(d_input.shape(), &[2, 3]);
+    assert_eq!(d_input.data(), &[-1.0, 0.0, 1.0, 0.0, 0.0, 0.0]);
+  }
+
+  #[test]
+  fn scale_backward_scales_upstream_gradient_by_same_constant() {
+    // Forward:   y = 0.5 · x   (imagine x was some tensor; its value
+    //                           doesn't matter for the backward)
+    //
+    // Upstream gradient:
+    //
+    //   dL/dy = [[2.0, 4.0, 6.0],
+    //            [8.0, 10.0, 12.0]]
+    //
+    // Local derivative is 0.5 everywhere, so:
+    //
+    //   dL/dx = 0.5 · dL/dy
+    //         = [[1.0, 2.0, 3.0],
+    //            [4.0, 5.0, 6.0]]
+    let d_output = Tensor::new(vec![2.0, 4.0, 6.0, 8.0, 10.0, 12.0], vec![2, 3]);
+    let d_input = Tensor::scale_backward(&d_output, 0.5);
+    assert_eq!(d_input.shape(), &[2, 3]);
+    assert_eq!(d_input.data(), &[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
+  }
+
+  #[test]
+  fn add_backward_copies_gradient_to_both_inputs() {
+    // Forward:   y = a + b
+    //
+    //   a = [[1, 2],             b = [[10, 20],
+    //        [3, 4]]                   [30, 40]]
+    //
+    //   y = [[11, 22],
+    //        [33, 44]]                 (unused — add_backward doesn't need a or b)
+    //
+    // Upstream gradient (pretend some loss produced this):
+    //
+    //   dL/dy = [[0.5, 1.0],
+    //            [1.5, 2.0]]
+    //
+    // Local derivative is 1 everywhere, so by the chain rule
+    // dL/da and dL/db are both just dL/dy copied unchanged.
+    let d_output = Tensor::new(vec![0.5, 1.0, 1.5, 2.0], vec![2, 2]);
+    let (d_a, d_b) = Tensor::add_backward(&d_output);
+    assert_eq!(d_a.shape(), &[2, 2]);
+    assert_eq!(d_a.data(), &[0.5, 1.0, 1.5, 2.0]);
+    assert_eq!(d_b.shape(), &[2, 2]);
+    assert_eq!(d_b.data(), &[0.5, 1.0, 1.5, 2.0]);
+  }
+
+  #[test]
+  fn matmul_backward_smallest_case() {
+    // Forward:
+    //   A = [[1, 2]]           shape [1, 2]
+    //   B = [[3],
+    //        [4]]               shape [2, 1]
+    //   Y = A @ B = [[1*3 + 2*4]] = [[11]]   shape [1, 1]
+    //
+    // Suppose upstream gradient dL/dY = [[1.0]] (scalar, shape [1, 1]).
+    //
+    // dL/dA = dL/dY @ B^T
+    //       = [[1.0]] @ [[3, 4]]
+    //       = [[3, 4]]                       shape [1, 2]  ✓ matches A
+    //
+    // dL/dB = A^T @ dL/dY
+    //       = [[1],
+    //          [2]] @ [[1.0]]
+    //       = [[1],
+    //          [2]]                          shape [2, 1]  ✓ matches B
+    let a = Tensor::new(vec![1.0, 2.0], vec![1, 2]);
+    let b = Tensor::new(vec![3.0, 4.0], vec![2, 1]);
+    let d_output = Tensor::new(vec![1.0], vec![1, 1]);
+    let (d_a, d_b) = Tensor::matmul_backward(&a, &b, &d_output);
+    assert_eq!(d_a.shape(), &[1, 2]);
+    assert_eq!(d_a.data(), &[3.0, 4.0]);
+    assert_eq!(d_b.shape(), &[2, 1]);
+    assert_eq!(d_b.data(), &[1.0, 2.0]);
   }
 
   #[test]

@@ -56,6 +56,7 @@ pub fn cross_entropy_backward(logits: &Tensor, targets: &[usize]) -> Tensor {
 #[cfg(test)]
 mod tests {
   use super::*;
+  use crate::test_utils::numerical_gradient;
 
   #[test]
   fn cross_entropy_uniform_logits() {
@@ -125,35 +126,6 @@ mod tests {
     assert!((data[1] - 0.25).abs() < 1e-5, "got {}", data[1]);
     assert!((data[2] - 0.25).abs() < 1e-5, "got {}", data[2]);
     assert!((data[3] - -0.25).abs() < 1e-5, "got {}", data[3]);
-  }
-
-  /// Compute the numerical gradient of a scalar function `f(logits)` with
-  /// respect to every element of `logits`, using the central-difference
-  /// approximation `(f(x+ε) - f(x-ε)) / 2ε`.
-  ///
-  /// Returns a tensor of the same shape as `logits`. This is a brute-force,
-  /// calculus-free gradient computed purely from the forward function — used
-  /// here to independently verify that analytical backward functions are
-  /// correct.
-  fn numerical_gradient(logits: &Tensor, f: impl Fn(&Tensor) -> f32) -> Tensor {
-    let epsilon = 1e-3_f32;
-    let mut grad_data = vec![0.0_f32; logits.data().len()];
-    for i in 0..logits.data().len() {
-      // Perturb element i by +epsilon
-      let mut plus_data = logits.data().to_vec();
-      plus_data[i] += epsilon;
-      let plus = Tensor::new(plus_data, logits.shape().to_vec());
-      let f_plus = f(&plus);
-
-      // Perturb element i by -epsilon
-      let mut minus_data = logits.data().to_vec();
-      minus_data[i] -= epsilon;
-      let minus = Tensor::new(minus_data, logits.shape().to_vec());
-      let f_minus = f(&minus);
-
-      grad_data[i] = (f_plus - f_minus) / (2.0 * epsilon);
-    }
-    Tensor::new(grad_data, logits.shape().to_vec())
   }
 
   #[test]
