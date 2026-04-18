@@ -34,6 +34,8 @@ implement before moving on.
 - [Stage 7: Transformer Block](./07_transformer_block.md) — complete
 - [Stage 8: GPT Model & Text Generation](./08_gpt_model.md) — complete
 - [Stage 9: Cross-Entropy Loss](./09_loss.md) — complete
+- [Stage 10a: Backward Primitives](./10a_backward_primitives.md) — complete
+- [Stage 10b: Component Backward Functions](./10b_component_backwards.md) — complete
 
 ## Next up
 

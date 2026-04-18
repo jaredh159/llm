@@ -10,6 +10,29 @@ pub struct TransformerBlock {
   pub norm2: LayerNorm,
 }
 
+/// Gradients for every learnable parameter in a `TransformerBlock`, plus the
+/// gradient with respect to the block's input (for chaining further backward).
+pub struct TransformerBlockGrads {
+  // gradient w.r.t. block input — passed to the previous block (or embeddings)
+  pub d_input: Tensor,
+  // layer norm 1 (before attention)
+  pub d_norm1_gamma: Tensor,
+  pub d_norm1_beta: Tensor,
+  // multi-head self-attention
+  pub d_w_q: Tensor,
+  pub d_w_k: Tensor,
+  pub d_w_v: Tensor,
+  pub d_w_o: Tensor,
+  // layer norm 2 (before FFN)
+  pub d_norm2_gamma: Tensor,
+  pub d_norm2_beta: Tensor,
+  // feed-forward network
+  pub d_ff_w1: Tensor,
+  pub d_ff_b1: Tensor,
+  pub d_ff_w2: Tensor,
+  pub d_ff_b2: Tensor,
+}
+
 impl TransformerBlock {
   /// Create a new transformer block.
   /// `d_model`: embedding dimension
@@ -21,6 +44,80 @@ impl TransformerBlock {
       self_attn: MultiHeadAttention::new(d_model, num_heads),
       norm1: LayerNorm::new(d_model),
       norm2: LayerNorm::new(d_model),
+    }
+  }
+
+  /// Gradient of `TransformerBlock::forward` with respect to its input and
+  /// all learnable parameters.
+  ///
+  /// Forward (for reference — pre-norm / GPT-2 style):
+  ///
+  /// ```text
+  ///     norm1_out = norm1.forward(input)
+  ///     attn_out  = self_attn.forward(norm1_out)
+  ///     x1        = input + attn_out               // residual 1
+  ///
+  ///     norm2_out = norm2.forward(x1)
+  ///     ff_out    = ff.forward(norm2_out)
+  ///     x2        = x1 + ff_out                    // residual 2
+  /// ```
+  ///
+  /// Backward walks this in reverse. The residual connections are the
+  /// interesting part: `add_backward` tells you the gradient flows
+  /// identically to *both* inputs, so at each residual the upstream
+  /// gradient splits into two copies — one going through the sub-layer
+  /// path, and one going through the skip path.
+  ///
+  pub fn backward(&self, input: &Tensor, d_output: &Tensor) -> TransformerBlockGrads {
+    // 0. recompute forward, could be cached for perf
+    let norm1_out = self.norm1.forward(&input);
+    let attn_out = self.self_attn.forward(&norm1_out);
+    let x1 = input.add(&attn_out);
+    let norm2_out = self.norm2.forward(&x1);
+    let ff_out = self.ff.forward(&norm2_out);
+
+    //  1. Undo residual 2: `add_backward(d_output)` → `d_x1` (skip path)
+    //    and `d_ff_out` (sub-layer path). Both equal `d_output`.
+    let (d_x1, d_ff_out) = Tensor::add_backward(d_output);
+
+    // 2. Undo FFN: `ff.backward(norm2_out, d_ff_out)`
+    let (d_norm2_out, d_ff_w1, d_ff_b1, d_ff_w2, d_ff_b2) = self.ff.backward(&norm2_out, &d_ff_out);
+
+    // 3. Undo norm2: `norm2.backward(x1, d_norm2_out)`
+    let (d_x1_from_norm2, d_norm2_gamma, d_norm2_beta) = self.norm2.backward(&x1, &d_norm2_out);
+
+    // 4. **Sum** the two contributions to `d_x1`: skip path + norm2 path.
+    let d_x1_total = d_x1.add(&d_x1_from_norm2);
+
+    // 5. Undo residual 1: `add_backward(d_x1_total)` → `d_input` (skip)
+    //    and `d_attn_out` (sub-layer). Both equal `d_x1_total`.
+    let (d_input, d_attn_out) = Tensor::add_backward(&d_x1_total);
+
+    // 6. Undo attention: `self_attn.backward(norm1_out, d_attn_out)`
+    let (d_norm1_out, d_w_q, d_w_k, d_w_v, d_w_o) =
+      self.self_attn.backward(&norm1_out, &d_attn_out);
+
+    // 7. Undo norm1: `norm1.backward(input, d_norm1_out)`
+    let (d_input_from_norm1, d_norm1_gamma, d_norm1_beta) =
+      self.norm1.backward(input, &d_norm1_out);
+
+    // 8. **Sum** the two contributions to `d_input`: skip path + norm1 path.
+    let d_input = d_input.add(&d_input_from_norm1);
+
+    TransformerBlockGrads {
+      d_input,
+      d_norm1_gamma,
+      d_norm1_beta,
+      d_w_q,
+      d_w_k,
+      d_w_v,
+      d_w_o,
+      d_norm2_gamma,
+      d_norm2_beta,
+      d_ff_w1,
+      d_ff_b1,
+      d_ff_w2,
+      d_ff_b2,
     }
   }
 
@@ -37,16 +134,90 @@ impl TransformerBlock {
     // thus making it a passthru of the input
 
     // sub-layer 1: multi-head self-attention
-    let mut x = input.add(&self.self_attn.forward(&self.norm1.forward(&input)));
+    let norm1_out = self.norm1.forward(&input);
+    let attn_out = self.self_attn.forward(&norm1_out);
+    let x1 = input.add(&attn_out);
+
     // sub-layer 2: feed forward
-    x = x.add(&self.ff.forward(&self.norm2.forward(&x)));
-    x
+    let norm2_out = self.norm2.forward(&x1);
+    let ff_out = self.ff.forward(&norm2_out);
+    let x2 = x1.add(&ff_out);
+    x2
   }
 }
 
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  /// Build a small, fully-populated transformer block.
+  /// d_model=2, num_heads=1, d_ff=4. Deterministic arbitrary weights.
+  fn fixture_block() -> TransformerBlock {
+    let mut block = TransformerBlock::new(2, 1, 4);
+    // norm1
+    block.norm1.gamma = Tensor::new(vec![0.9, 1.1], vec![2]);
+    block.norm1.beta = Tensor::new(vec![0.05, -0.05], vec![2]);
+    // attention weights (all [2, 2])
+    block.self_attn.w_q = Tensor::new(vec![0.1, -0.2, 0.3, 0.4], vec![2, 2]);
+    block.self_attn.w_k = Tensor::new(vec![-0.3, 0.5, 0.2, -0.1], vec![2, 2]);
+    block.self_attn.w_v = Tensor::new(vec![0.4, 0.1, -0.2, 0.3], vec![2, 2]);
+    block.self_attn.w_o = Tensor::new(vec![0.2, -0.4, 0.5, 0.3], vec![2, 2]);
+    // norm2
+    block.norm2.gamma = Tensor::new(vec![1.0, 0.8], vec![2]);
+    block.norm2.beta = Tensor::new(vec![-0.1, 0.1], vec![2]);
+    // ffn: w1 [2,4], b1 [4], w2 [4,2], b2 [2]
+    block.ff.w1 = Tensor::new(vec![0.1, -0.2, 0.3, 0.4, -0.5, 0.6, -0.7, 0.8], vec![2, 4]);
+    block.ff.b1 = Tensor::new(vec![0.1, -0.2, 0.3, -0.4], vec![4]);
+    block.ff.w2 = Tensor::new(vec![0.2, -0.3, -0.5, 0.6, 0.8, -0.9, -1.1, 1.2], vec![4, 2]);
+    block.ff.b2 = Tensor::new(vec![0.05, -0.15], vec![2]);
+    block
+  }
+
+  #[test]
+  fn transformer_block_backward_d_input_matches_numerical_gradient() {
+    let block = fixture_block();
+    // 3 tokens, d_model=2
+    let input = Tensor::new(
+      vec![
+        0.5, -1.0, //
+        -0.3, 0.7, //
+        1.1, 0.2,
+      ],
+      vec![3, 2],
+    );
+    let d_output = Tensor::new(
+      vec![
+        1.0, -2.0, //
+        0.3, 1.2, //
+        -0.4, 0.6,
+      ],
+      vec![3, 2],
+    );
+
+    let grads = block.backward(&input, &d_output);
+
+    let d_output_ref = &d_output;
+    let block_ref = &block;
+    let loss_fn = |x: &Tensor| -> f32 {
+      let y = block_ref.forward(x);
+      y.data()
+        .iter()
+        .zip(d_output_ref.data())
+        .map(|(a, b)| a * b)
+        .sum()
+    };
+    let numerical = crate::test_utils::numerical_gradient(&input, loss_fn);
+
+    assert_eq!(grads.d_input.shape(), &[3, 2]);
+    for (got, want) in grads.d_input.data().iter().zip(numerical.data()) {
+      assert!(
+        (got - want).abs() < 1e-2,
+        "d_input mismatch: got {}, want {}",
+        got,
+        want
+      );
+    }
+  }
 
   #[test]
   fn transformer_block_new_creates_valid_block() {

@@ -36,6 +36,41 @@ impl Embedding {
     self.weight.row(token_id)
   }
 
+  /// Returns a reference to the underlying weight tensor.
+  pub fn weight(&self) -> &Tensor {
+    &self.weight
+  }
+
+  /// Gradient of `Embedding::forward` with respect to the embedding weight
+  /// table.
+  ///
+  /// Forward was a pure index lookup: `output[i] = weight[token_ids[i]]`.
+  /// There's no `d_input` — token IDs are discrete integers, not
+  /// differentiable.
+  ///
+  /// The gradient for the weight table is: for each position `i` in the
+  /// sequence, scatter `d_output[i]` (the upstream gradient for that
+  /// position) into row `token_ids[i]` of `d_weight`. If the same token
+  /// ID appears at multiple positions, those contributions **accumulate**
+  /// (add together) — same sum-over-uses rule as broadcasting in
+  /// `add_bias_backward`.
+  ///
+  /// - `token_ids`: the same IDs used in the forward pass.
+  /// - `d_output`:  upstream gradient, shape `[seq_len, embed_dim]`.
+  ///
+  /// Returns `d_weight` with the same shape as the embedding table
+  /// `[num_entries, embed_dim]`.
+  pub fn backward(&self, token_ids: &[usize], d_output: &Tensor) -> Tensor {
+    let mut d_weight = Tensor::zeros(self.weight.shape.clone());
+    for (tok_idx, token_id) in token_ids.iter().enumerate() {
+      let row = d_output.row(tok_idx);
+      for (dim_idx, val) in row.data.iter().enumerate() {
+        d_weight.data[token_id * self.embed_dim() + dim_idx] += val
+      }
+    }
+    d_weight
+  }
+
   /// Forward pass: look up embeddings for a sequence of IDs.
   /// Returns a tensor of shape [seq_len, embed_dim].
   pub fn forward(&self, token_ids: &[usize]) -> Tensor {
@@ -85,6 +120,54 @@ mod tests {
       output.data(),
       &[4.0, 5.0, 6.0, 1.0, 2.0, 3.0, 7.0, 8.0, 9.0]
     );
+  }
+
+  #[test]
+  fn embedding_backward_scatters_gradient_into_used_rows() {
+    // 4 entries, embed_dim=3. Sequence uses tokens [2, 0, 2].
+    // Token 2 appears twice → its gradient should be the SUM of
+    // d_output rows 0 and 2.
+    let mut emb = Embedding::new(4, 3);
+    emb.set_weight(0, &[1.0, 2.0, 3.0]);
+    emb.set_weight(2, &[4.0, 5.0, 6.0]);
+
+    let token_ids = vec![2, 0, 2];
+    // upstream gradient, shape [3, 3] (seq_len=3, embed_dim=3)
+    let d_output = Tensor::new(
+      vec![
+        0.1, 0.2, 0.3, // position 0 → token 2
+        0.4, 0.5, 0.6, // position 1 → token 0
+        0.7, 0.8, 0.9, // position 2 → token 2
+      ],
+      vec![3, 3],
+    );
+
+    let d_weight = emb.backward(&token_ids, &d_output);
+
+    // d_weight should have shape [4, 3] (same as weight table).
+    assert_eq!(d_weight.shape(), &[4, 3]);
+
+    // Row 0 (token 0, used once at position 1):
+    //   [0.4, 0.5, 0.6]
+    assert_eq!(d_weight.get(&[0, 0]), 0.4);
+    assert_eq!(d_weight.get(&[0, 1]), 0.5);
+    assert_eq!(d_weight.get(&[0, 2]), 0.6);
+
+    // Row 1 (token 1, never used): all zeros
+    assert_eq!(d_weight.get(&[1, 0]), 0.0);
+    assert_eq!(d_weight.get(&[1, 1]), 0.0);
+    assert_eq!(d_weight.get(&[1, 2]), 0.0);
+
+    // Row 2 (token 2, used at positions 0 and 2 — gradients accumulate):
+    //   [0.1+0.7, 0.2+0.8, 0.3+0.9] = [0.8, 1.0, 1.2]
+    assert!((d_weight.get(&[2, 0]) - 0.8).abs() < 1e-5);
+    assert!((d_weight.get(&[2, 1]) - 1.0).abs() < 1e-5);
+    assert!((d_weight.get(&[2, 2]) - 1.2).abs() < 1e-5);
+
+    // Row 3 (token 3, never used): all zeros
+    assert_eq!(d_weight.get(&[3, 0]), 0.0);
+    assert_eq!(d_weight.get(&[3, 1]), 0.0);
+    assert_eq!(d_weight.get(&[3, 2]), 0.0);
   }
 
   #[test]
