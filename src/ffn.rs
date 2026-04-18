@@ -37,6 +37,48 @@ impl FeedForward {
     let compressed = enhanced_exp.matmul(&self.w2).add_bias(&self.b2);
     compressed
   }
+
+  /// Gradient of `FeedForward::forward` with respect to its inputs and parameters.
+  ///
+  /// Given the original `input` (shape `[M, d_model]`) and an upstream gradient
+  /// `d_output` (shape `[M, d_model]`), walk the forward pass in reverse and
+  /// return gradients for the input and all four learnable parameters.
+  ///
+  /// Forward (for reference):
+  ///
+  /// ```text
+  ///     pre_act = input @ W1 + b1      // [M, d_ff]
+  ///     act     = relu(pre_act)        // [M, d_ff]
+  ///     output  = act @ W2 + b2        // [M, d_model]
+  /// ```
+  ///
+  /// Backward composes the primitives from Stage 10a: `add_bias_backward`,
+  /// `matmul_backward`, and `relu_backward`, each undoing one step of the
+  /// forward pass in reverse order.
+  ///
+  /// Returns `(d_input, d_w1, d_b1, d_w2, d_b2)`, matching the shapes of
+  /// `input`, `W1`, `b1`, `W2`, `b2` respectively.
+  pub fn backward(
+    &self,
+    input: &Tensor,
+    d_output: &Tensor,
+  ) -> (Tensor, Tensor, Tensor, Tensor, Tensor) {
+    // recomputing, could be stored/cached for perf
+    let pre_act = input.matmul(&self.w1).add_bias(&self.b1);
+    let act = pre_act.relu();
+
+    // 1. undo `+ b2` with `add_bias_backward` → d_act_w2, d_b2
+    let (d_act_w2, d_b2) = Tensor::add_bias_backward(d_output);
+    // 2. undo `act @ W2` with `matmul_backward` → d_act, d_w2
+    let (d_act, d_w2) = Tensor::matmul_backward(&act, &self.w2, &d_act_w2);
+    // 3. undo `relu(pre_act)` with `relu_backward` → d_pre_act
+    let d_pre_act = Tensor::relu_backward(&pre_act, &d_act);
+    // 4. undo `+ b1` with `add_bias_backward` → d_pre_act_w1, d_b1
+    let (d_pre_act_w1, d_b1) = Tensor::add_bias_backward(&d_pre_act);
+    // 5. undo `input @ W1` with `matmul_backward` → d_input, d_w1
+    let (d_input, d_w1) = Tensor::matmul_backward(input, &self.w1, &d_pre_act_w1);
+    (d_input, d_w1, d_b1, d_w2, d_b2)
+  }
 }
 
 impl Tensor {
@@ -137,6 +179,33 @@ impl Tensor {
 #[cfg(test)]
 mod tests {
   use super::*;
+  use crate::test_utils::numerical_gradient;
+
+  /// Build a small, fully-populated FFN with arbitrary-looking (but
+  /// deterministic) weights and biases. Shapes: d_model=3, d_ff=4.
+  fn fixture_ffn() -> FeedForward {
+    let mut ffn = FeedForward::new(3, 4);
+    ffn.w1 = Tensor::new(
+      vec![
+        0.1, -0.2, 0.3, 0.4, //
+        -0.5, 0.6, -0.7, 0.8, //
+        0.9, -1.0, 1.1, -1.2,
+      ],
+      vec![3, 4],
+    );
+    ffn.b1 = Tensor::new(vec![0.1, -0.2, 0.3, -0.4], vec![4]);
+    ffn.w2 = Tensor::new(
+      vec![
+        0.2, -0.3, 0.4, //
+        -0.5, 0.6, -0.7, //
+        0.8, -0.9, 1.0, //
+        -1.1, 1.2, -1.3,
+      ],
+      vec![4, 3],
+    );
+    ffn.b2 = Tensor::new(vec![0.05, -0.15, 0.25], vec![3]);
+    ffn
+  }
 
   // #[test]
   fn ffn_forward_with_zeros_produces_zeros() {
@@ -250,6 +319,247 @@ mod tests {
     );
     assert_eq!(d_bias.shape(), &[3]);
     assert_eq!(d_bias.data(), &[12.0, 15.0, 18.0]);
+  }
+
+  #[test]
+  fn ffn_backward_d_input_matches_numerical_gradient() {
+    // Strategy: define a scalar loss L = sum(d_output * ffn.forward(input))
+    // for some fixed upstream gradient `d_output`. Then dL/d(input) computed
+    // analytically by `ffn.backward` must match the numerical gradient of L
+    // with respect to `input`, element by element.
+    //
+    // (This is the standard trick for testing any backward function: dotting
+    // the output against a fixed vector collapses it to a scalar whose
+    // gradient w.r.t. the input is exactly the backward function's answer.)
+    let ffn = fixture_ffn();
+    // input: [M=2, d_model=3] — two tokens
+    let input = Tensor::new(
+      vec![
+        0.5, -1.0, 2.0, //
+        -0.3, 0.7, 1.5,
+      ],
+      vec![2, 3],
+    );
+    // Arbitrary upstream gradient, shape matches forward output [2, 3]
+    let d_output = Tensor::new(
+      vec![
+        1.0, -2.0, 0.5, //
+        0.3, 1.2, -0.8,
+      ],
+      vec![2, 3],
+    );
+
+    let (d_input, _, _, _, _) = ffn.backward(&input, &d_output);
+
+    let d_output_ref = &d_output;
+    let ffn_ref = &ffn;
+    let loss_fn = |x: &Tensor| -> f32 {
+      let y = ffn_ref.forward(x);
+      y.data()
+        .iter()
+        .zip(d_output_ref.data())
+        .map(|(a, b)| a * b)
+        .sum()
+    };
+    let numerical = numerical_gradient(&input, loss_fn);
+
+    assert_eq!(d_input.shape(), &[2, 3]);
+    assert_eq!(d_input.shape(), numerical.shape());
+    for (got, want) in d_input.data().iter().zip(numerical.data()) {
+      assert!(
+        (got - want).abs() < 1e-2,
+        "d_input mismatch: got {}, want {}",
+        got,
+        want
+      );
+    }
+  }
+
+  #[test]
+  fn ffn_backward_d_w2_matches_numerical_gradient() {
+    // Same scalar-loss trick as the d_input test, but now we perturb W2
+    // instead of the input. L = sum(d_output * ffn.forward(input)) as a
+    // function of W2, with everything else held fixed.
+    let ffn = fixture_ffn();
+    let input = Tensor::new(
+      vec![
+        0.5, -1.0, 2.0, //
+        -0.3, 0.7, 1.5,
+      ],
+      vec![2, 3],
+    );
+    let d_output = Tensor::new(
+      vec![
+        1.0, -2.0, 0.5, //
+        0.3, 1.2, -0.8,
+      ],
+      vec![2, 3],
+    );
+
+    let (_, _, _, d_w2, _) = ffn.backward(&input, &d_output);
+
+    let input_ref = &input;
+    let d_output_ref = &d_output;
+    let ffn_ref = &ffn;
+    let loss_fn = |w2: &Tensor| -> f32 {
+      let mut probe = FeedForward::new(3, 4);
+      probe.w1 = ffn_ref.w1.clone();
+      probe.b1 = ffn_ref.b1.clone();
+      probe.w2 = w2.clone();
+      probe.b2 = ffn_ref.b2.clone();
+      let y = probe.forward(input_ref);
+      y.data().iter().zip(d_output_ref.data()).map(|(a, b)| a * b).sum()
+    };
+    let numerical = numerical_gradient(&ffn.w2, loss_fn);
+
+    assert_eq!(d_w2.shape(), &[4, 3]);
+    assert_eq!(d_w2.shape(), numerical.shape());
+    for (got, want) in d_w2.data().iter().zip(numerical.data()) {
+      assert!(
+        (got - want).abs() < 1e-2,
+        "d_w2 mismatch: got {}, want {}",
+        got,
+        want
+      );
+    }
+  }
+
+  #[test]
+  fn ffn_backward_d_b2_matches_numerical_gradient() {
+    let ffn = fixture_ffn();
+    let input = Tensor::new(
+      vec![
+        0.5, -1.0, 2.0, //
+        -0.3, 0.7, 1.5,
+      ],
+      vec![2, 3],
+    );
+    let d_output = Tensor::new(
+      vec![
+        1.0, -2.0, 0.5, //
+        0.3, 1.2, -0.8,
+      ],
+      vec![2, 3],
+    );
+
+    let (_, _, _, _, d_b2) = ffn.backward(&input, &d_output);
+
+    let input_ref = &input;
+    let d_output_ref = &d_output;
+    let ffn_ref = &ffn;
+    let loss_fn = |b2: &Tensor| -> f32 {
+      let mut probe = FeedForward::new(3, 4);
+      probe.w1 = ffn_ref.w1.clone();
+      probe.b1 = ffn_ref.b1.clone();
+      probe.w2 = ffn_ref.w2.clone();
+      probe.b2 = b2.clone();
+      let y = probe.forward(input_ref);
+      y.data().iter().zip(d_output_ref.data()).map(|(a, b)| a * b).sum()
+    };
+    let numerical = numerical_gradient(&ffn.b2, loss_fn);
+
+    assert_eq!(d_b2.shape(), &[3]);
+    assert_eq!(d_b2.shape(), numerical.shape());
+    for (got, want) in d_b2.data().iter().zip(numerical.data()) {
+      assert!(
+        (got - want).abs() < 1e-2,
+        "d_b2 mismatch: got {}, want {}",
+        got,
+        want
+      );
+    }
+  }
+
+  #[test]
+  fn ffn_backward_d_w1_matches_numerical_gradient() {
+    let ffn = fixture_ffn();
+    let input = Tensor::new(
+      vec![
+        0.5, -1.0, 2.0, //
+        -0.3, 0.7, 1.5,
+      ],
+      vec![2, 3],
+    );
+    let d_output = Tensor::new(
+      vec![
+        1.0, -2.0, 0.5, //
+        0.3, 1.2, -0.8,
+      ],
+      vec![2, 3],
+    );
+
+    let (_, d_w1, _, _, _) = ffn.backward(&input, &d_output);
+
+    let input_ref = &input;
+    let d_output_ref = &d_output;
+    let ffn_ref = &ffn;
+    let loss_fn = |w1: &Tensor| -> f32 {
+      let mut probe = FeedForward::new(3, 4);
+      probe.w1 = w1.clone();
+      probe.b1 = ffn_ref.b1.clone();
+      probe.w2 = ffn_ref.w2.clone();
+      probe.b2 = ffn_ref.b2.clone();
+      let y = probe.forward(input_ref);
+      y.data().iter().zip(d_output_ref.data()).map(|(a, b)| a * b).sum()
+    };
+    let numerical = numerical_gradient(&ffn.w1, loss_fn);
+
+    assert_eq!(d_w1.shape(), &[3, 4]);
+    assert_eq!(d_w1.shape(), numerical.shape());
+    for (got, want) in d_w1.data().iter().zip(numerical.data()) {
+      assert!(
+        (got - want).abs() < 1e-2,
+        "d_w1 mismatch: got {}, want {}",
+        got,
+        want
+      );
+    }
+  }
+
+  #[test]
+  fn ffn_backward_d_b1_matches_numerical_gradient() {
+    let ffn = fixture_ffn();
+    let input = Tensor::new(
+      vec![
+        0.5, -1.0, 2.0, //
+        -0.3, 0.7, 1.5,
+      ],
+      vec![2, 3],
+    );
+    let d_output = Tensor::new(
+      vec![
+        1.0, -2.0, 0.5, //
+        0.3, 1.2, -0.8,
+      ],
+      vec![2, 3],
+    );
+
+    let (_, _, d_b1, _, _) = ffn.backward(&input, &d_output);
+
+    let input_ref = &input;
+    let d_output_ref = &d_output;
+    let ffn_ref = &ffn;
+    let loss_fn = |b1: &Tensor| -> f32 {
+      let mut probe = FeedForward::new(3, 4);
+      probe.w1 = ffn_ref.w1.clone();
+      probe.b1 = b1.clone();
+      probe.w2 = ffn_ref.w2.clone();
+      probe.b2 = ffn_ref.b2.clone();
+      let y = probe.forward(input_ref);
+      y.data().iter().zip(d_output_ref.data()).map(|(a, b)| a * b).sum()
+    };
+    let numerical = numerical_gradient(&ffn.b1, loss_fn);
+
+    assert_eq!(d_b1.shape(), &[4]);
+    assert_eq!(d_b1.shape(), numerical.shape());
+    for (got, want) in d_b1.data().iter().zip(numerical.data()) {
+      assert!(
+        (got - want).abs() < 1e-2,
+        "d_b1 mismatch: got {}, want {}",
+        got,
+        want
+      );
+    }
   }
 
   #[test]
