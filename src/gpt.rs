@@ -1,7 +1,7 @@
 use crate::embedding::Embedding;
 use crate::layer_norm::LayerNorm;
 use crate::tensor::Tensor;
-use crate::transformer_block::TransformerBlock;
+use crate::transformer_block::{TransformerBlock, TransformerBlockGrads};
 
 pub struct Gpt {
   // token embeddings, positional embeddings,
@@ -12,6 +12,18 @@ pub struct Gpt {
   // output projection weight matrix
   pub output_proj: Tensor,
   pub final_norm: LayerNorm,
+}
+
+/// Gradients for every learnable parameter in a `Gpt` model. Returned by
+/// `Gpt::backward`, one field per parameter tensor in the model, plus a
+/// `Vec<TransformerBlockGrads>` with one entry per transformer block.
+pub struct GptGrads {
+  d_output_proj: Tensor,
+  d_final_norm_gamma: Tensor,
+  d_final_norm_beta: Tensor,
+  d_token_emb_weight: Tensor,
+  d_pos_emb_weight: Tensor,
+  block_grads: Vec<TransformerBlockGrads>,
 }
 
 impl Gpt {
@@ -39,6 +51,82 @@ impl Gpt {
         .collect(),
       output_proj: Tensor::zeros(vec![d_model, vocab_size]),
       final_norm: LayerNorm::new(d_model),
+    }
+  }
+
+  /// Gradient of `Gpt::forward` with respect to every learnable parameter.
+  ///
+  /// Forward (for reference):
+  /// ```text
+  ///     x = token_emb(token_ids) + pos_emb(positions)
+  ///     for each block: x = block.forward(x)
+  ///     normalized = final_norm.forward(x)
+  ///     logits     = normalized.matmul(output_proj)
+  /// ```
+  ///
+  /// Backward walks this in reverse starting from `d_logits` (typically the
+  /// output of `cross_entropy_backward`) and produces a gradient for every
+  /// parameter tensor in the model.
+  ///
+  /// - `token_ids`: same IDs used in the forward pass.
+  /// - `d_logits`:  upstream gradient, shape `[seq_len, vocab_size]`.
+  pub fn backward(&self, token_ids: &[usize], d_logits: &Tensor) -> GptGrads {
+    // 0. Recompute forward intermediates. Each downstream backward needs
+    //    its original input: final_norm needs `x_final` (the hidden state
+    //    *after* the last transformer block), the output projection matmul
+    //    needs `normalized`, and each block's backward needs that block's
+    //    own input. Cache per-block inputs in a `Vec<Tensor>` during replay.
+    let seq_len = token_ids.len();
+    let d_model = self.output_proj.dim(0);
+    let token_embeddings = self.token_emb.forward(token_ids);
+    let positions: Vec<usize> = (0..seq_len).collect();
+    let positional_embeddings = self.pos_emb.forward(&positions);
+    let mut x = token_embeddings.add(&positional_embeddings);
+    let mut block_inputs = Vec::with_capacity(self.blocks.len());
+    for block in &self.blocks {
+      block_inputs.push(x.clone());
+      x = block.forward(&x);
+    }
+    let normalized = self.final_norm.forward(&x);
+
+    // 1. Undo output projection matmul:
+    let (d_normalized, d_output_proj) =
+      Tensor::matmul_backward(&normalized, &self.output_proj, d_logits);
+
+    // 2. Undo final_norm:
+    let (mut d_x, d_final_norm_gamma, d_final_norm_beta) =
+      self.final_norm.backward(&x, &d_normalized);
+
+    // 3. Undo transformer blocks in *reverse* order. For each block i from
+    //    num_layers-1 down to 0:
+    //       block_grads[i] = self.blocks[i].backward(block_inputs[i], d_x)
+    //       d_x = block_grads[i].d_input
+    //    After this loop, `d_x` is the gradient flowing into the embedding
+    //    sum at the top of the model.
+    let mut block_grads = Vec::with_capacity(self.blocks.len());
+    for (i, block) in self.blocks.iter().enumerate().rev() {
+      let block_grad = block.backward(&block_inputs[i], &d_x);
+      d_x = block_grad.d_input.clone();
+      block_grads.push(block_grad);
+    }
+    block_grads.reverse();
+
+    // 4. Undo the token+positional embedding sum. `add_backward` returns
+    //    two clones of `d_x`, one for each addend:
+    let (d_tok_out, d_pos_out) = Tensor::add_backward(&d_x);
+
+    // 5. Accumulate into embedding tables:
+    let d_token_emb_weight = self.token_emb.backward(token_ids, &d_tok_out);
+    let d_pos_emb_weight = self.pos_emb.backward(&positions, &d_pos_out);
+
+    // 6. Assemble and return GptGrads with every gradient populated.
+    GptGrads {
+      d_output_proj,
+      d_final_norm_gamma,
+      d_final_norm_beta,
+      d_token_emb_weight,
+      d_pos_emb_weight,
+      block_grads,
     }
   }
 
@@ -86,6 +174,644 @@ impl Gpt {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  /// Tiny, fully-weighted GPT with **zero transformer blocks**, so the
+  /// only path from input to output is:
+  ///     embed → add positions → final_norm → output_proj matmul
+  /// This isolates the final-end gradients (output_proj, final_norm,
+  /// embeddings) from anything block-internal.
+  ///
+  /// vocab=3, max_seq=4, d_model=2, heads=1, d_ff=2, layers=0.
+  fn fixture_gpt_zero_layers() -> Gpt {
+    let mut model = Gpt::new(3, 4, 2, 1, 2, 0);
+    model.token_emb.set_weight(0, &[0.2, -0.4]);
+    model.token_emb.set_weight(1, &[0.5, 0.1]);
+    model.token_emb.set_weight(2, &[-0.3, 0.7]);
+    model.pos_emb.set_weight(0, &[0.1, -0.1]);
+    model.pos_emb.set_weight(1, &[-0.2, 0.2]);
+    model.pos_emb.set_weight(2, &[0.3, -0.3]);
+    model.pos_emb.set_weight(3, &[-0.4, 0.4]);
+    model.final_norm.gamma = Tensor::new(vec![1.1, 0.9], vec![2]);
+    model.final_norm.beta = Tensor::new(vec![-0.05, 0.05], vec![2]);
+    model.output_proj = Tensor::new(
+      vec![
+        0.3, -0.1, 0.5, //
+        0.2, 0.4, -0.2,
+      ],
+      vec![2, 3],
+    );
+    model
+  }
+
+  #[test]
+  fn gpt_backward_d_output_proj_matches_numerical_gradient() {
+    let model = fixture_gpt_zero_layers();
+    let token_ids = [1usize, 0];
+    // Arbitrary upstream gradient (the "d_logits" that would normally come
+    // from `cross_entropy_backward`). Shape = [seq_len, vocab_size] = [2, 3].
+    let d_logits = Tensor::new(
+      vec![
+        0.5, -1.0, 0.3, //
+        -0.2, 0.8, 0.1,
+      ],
+      vec![2, 3],
+    );
+
+    let grads = model.backward(&token_ids, &d_logits);
+
+    // Pass-through loss: sum(logits * d_logits). Its gradient w.r.t. logits
+    // is exactly `d_logits` — so differentiating this scalar w.r.t. any
+    // parameter gives the same answer as `Gpt::backward` would produce for
+    // that parameter, given this upstream `d_logits`.
+    let d_logits_ref = &d_logits;
+    let token_ids_ref = &token_ids;
+    let loss_fn = |w: &Tensor| -> f32 {
+      let mut probe = fixture_gpt_zero_layers();
+      probe.output_proj = w.clone();
+      let logits = probe.forward(token_ids_ref);
+      logits
+        .data()
+        .iter()
+        .zip(d_logits_ref.data())
+        .map(|(a, b)| a * b)
+        .sum()
+    };
+    let numerical = crate::test_utils::numerical_gradient(&model.output_proj, loss_fn);
+
+    assert_eq!(grads.d_output_proj.shape(), &[2, 3]);
+    for (got, want) in grads.d_output_proj.data().iter().zip(numerical.data()) {
+      assert!(
+        (got - want).abs() < 1e-2,
+        "d_output_proj mismatch: got {}, want {}",
+        got,
+        want
+      );
+    }
+  }
+
+  #[test]
+  fn gpt_backward_d_final_norm_gamma_matches_numerical_gradient() {
+    let model = fixture_gpt_zero_layers();
+    let token_ids = [1usize, 0];
+    let d_logits = Tensor::new(
+      vec![
+        0.5, -1.0, 0.3, //
+        -0.2, 0.8, 0.1,
+      ],
+      vec![2, 3],
+    );
+
+    let grads = model.backward(&token_ids, &d_logits);
+
+    let d_logits_ref = &d_logits;
+    let token_ids_ref = &token_ids;
+    let loss_fn = |g: &Tensor| -> f32 {
+      let mut probe = fixture_gpt_zero_layers();
+      probe.final_norm.gamma = g.clone();
+      let logits = probe.forward(token_ids_ref);
+      logits
+        .data()
+        .iter()
+        .zip(d_logits_ref.data())
+        .map(|(a, b)| a * b)
+        .sum()
+    };
+    let numerical = crate::test_utils::numerical_gradient(&model.final_norm.gamma, loss_fn);
+
+    assert_eq!(grads.d_final_norm_gamma.shape(), &[2]);
+    for (got, want) in grads.d_final_norm_gamma.data().iter().zip(numerical.data()) {
+      assert!(
+        (got - want).abs() < 1e-2,
+        "d_final_norm_gamma mismatch: got {}, want {}",
+        got,
+        want
+      );
+    }
+  }
+
+  #[test]
+  fn gpt_backward_d_final_norm_beta_matches_numerical_gradient() {
+    let model = fixture_gpt_zero_layers();
+    let token_ids = [1usize, 0];
+    let d_logits = Tensor::new(
+      vec![
+        0.5, -1.0, 0.3, //
+        -0.2, 0.8, 0.1,
+      ],
+      vec![2, 3],
+    );
+
+    let grads = model.backward(&token_ids, &d_logits);
+
+    let d_logits_ref = &d_logits;
+    let token_ids_ref = &token_ids;
+    let loss_fn = |b: &Tensor| -> f32 {
+      let mut probe = fixture_gpt_zero_layers();
+      probe.final_norm.beta = b.clone();
+      let logits = probe.forward(token_ids_ref);
+      logits
+        .data()
+        .iter()
+        .zip(d_logits_ref.data())
+        .map(|(a, b)| a * b)
+        .sum()
+    };
+    let numerical = crate::test_utils::numerical_gradient(&model.final_norm.beta, loss_fn);
+
+    assert_eq!(grads.d_final_norm_beta.shape(), &[2]);
+    for (got, want) in grads.d_final_norm_beta.data().iter().zip(numerical.data()) {
+      assert!(
+        (got - want).abs() < 1e-2,
+        "d_final_norm_beta mismatch: got {}, want {}",
+        got,
+        want
+      );
+    }
+  }
+
+  #[test]
+  fn gpt_backward_d_token_emb_weight_matches_numerical_gradient() {
+    let model = fixture_gpt_zero_layers();
+    let token_ids = [1usize, 0];
+    let d_logits = Tensor::new(
+      vec![
+        0.5, -1.0, 0.3, //
+        -0.2, 0.8, 0.1,
+      ],
+      vec![2, 3],
+    );
+
+    let grads = model.backward(&token_ids, &d_logits);
+
+    let d_logits_ref = &d_logits;
+    let token_ids_ref = &token_ids;
+    let loss_fn = |w: &Tensor| -> f32 {
+      let mut probe = fixture_gpt_zero_layers();
+      // Overwrite the entire token embedding table with `w`, row by row.
+      for row_idx in 0..w.dim(0) {
+        let row = w.row(row_idx);
+        probe.token_emb.set_weight(row_idx, row.data());
+      }
+      let logits = probe.forward(token_ids_ref);
+      logits
+        .data()
+        .iter()
+        .zip(d_logits_ref.data())
+        .map(|(a, b)| a * b)
+        .sum()
+    };
+    let numerical = crate::test_utils::numerical_gradient(model.token_emb.weight(), loss_fn);
+
+    assert_eq!(grads.d_token_emb_weight.shape(), &[3, 2]);
+    for (got, want) in grads.d_token_emb_weight.data().iter().zip(numerical.data()) {
+      assert!(
+        (got - want).abs() < 1e-2,
+        "d_token_emb_weight mismatch: got {}, want {}",
+        got,
+        want
+      );
+    }
+  }
+
+  #[test]
+  fn gpt_backward_d_pos_emb_weight_matches_numerical_gradient() {
+    let model = fixture_gpt_zero_layers();
+    let token_ids = [1usize, 0];
+    let d_logits = Tensor::new(
+      vec![
+        0.5, -1.0, 0.3, //
+        -0.2, 0.8, 0.1,
+      ],
+      vec![2, 3],
+    );
+
+    let grads = model.backward(&token_ids, &d_logits);
+
+    let d_logits_ref = &d_logits;
+    let token_ids_ref = &token_ids;
+    let loss_fn = |w: &Tensor| -> f32 {
+      let mut probe = fixture_gpt_zero_layers();
+      for row_idx in 0..w.dim(0) {
+        let row = w.row(row_idx);
+        probe.pos_emb.set_weight(row_idx, row.data());
+      }
+      let logits = probe.forward(token_ids_ref);
+      logits
+        .data()
+        .iter()
+        .zip(d_logits_ref.data())
+        .map(|(a, b)| a * b)
+        .sum()
+    };
+    let numerical = crate::test_utils::numerical_gradient(model.pos_emb.weight(), loss_fn);
+
+    // pos_emb table shape: [max_seq_len=4, d_model=2]
+    assert_eq!(grads.d_pos_emb_weight.shape(), &[4, 2]);
+    for (got, want) in grads.d_pos_emb_weight.data().iter().zip(numerical.data()) {
+      assert!(
+        (got - want).abs() < 1e-2,
+        "d_pos_emb_weight mismatch: got {}, want {}",
+        got,
+        want
+      );
+    }
+  }
+
+  /// Same as `fixture_gpt_zero_layers` but with **one** fully-weighted
+  /// transformer block inserted. Block weights mirror
+  /// `transformer_block::tests::fixture_block` so behavior is predictable.
+  /// vocab=3, max_seq=4, d_model=2, heads=1, d_ff=4, layers=1.
+  fn fixture_gpt_one_layer() -> Gpt {
+    let mut model = Gpt::new(3, 4, 2, 1, 4, 1);
+    model.token_emb.set_weight(0, &[0.2, -0.4]);
+    model.token_emb.set_weight(1, &[0.5, 0.1]);
+    model.token_emb.set_weight(2, &[-0.3, 0.7]);
+    model.pos_emb.set_weight(0, &[0.1, -0.1]);
+    model.pos_emb.set_weight(1, &[-0.2, 0.2]);
+    model.pos_emb.set_weight(2, &[0.3, -0.3]);
+    model.pos_emb.set_weight(3, &[-0.4, 0.4]);
+    model.final_norm.gamma = Tensor::new(vec![1.1, 0.9], vec![2]);
+    model.final_norm.beta = Tensor::new(vec![-0.05, 0.05], vec![2]);
+    model.output_proj = Tensor::new(
+      vec![
+        0.3, -0.1, 0.5, //
+        0.2, 0.4, -0.2,
+      ],
+      vec![2, 3],
+    );
+    let block = &mut model.blocks[0];
+    block.norm1.gamma = Tensor::new(vec![0.9, 1.1], vec![2]);
+    block.norm1.beta = Tensor::new(vec![0.05, -0.05], vec![2]);
+    block.self_attn.w_q = Tensor::new(vec![0.1, -0.2, 0.3, 0.4], vec![2, 2]);
+    block.self_attn.w_k = Tensor::new(vec![-0.3, 0.5, 0.2, -0.1], vec![2, 2]);
+    block.self_attn.w_v = Tensor::new(vec![0.4, 0.1, -0.2, 0.3], vec![2, 2]);
+    block.self_attn.w_o = Tensor::new(vec![0.2, -0.4, 0.5, 0.3], vec![2, 2]);
+    block.norm2.gamma = Tensor::new(vec![1.0, 0.8], vec![2]);
+    block.norm2.beta = Tensor::new(vec![-0.1, 0.1], vec![2]);
+    block.ff.w1 = Tensor::new(vec![0.1, -0.2, 0.3, 0.4, -0.5, 0.6, -0.7, 0.8], vec![2, 4]);
+    block.ff.b1 = Tensor::new(vec![0.1, -0.2, 0.3, -0.4], vec![4]);
+    block.ff.w2 = Tensor::new(vec![0.2, -0.3, -0.5, 0.6, 0.8, -0.9, -1.1, 1.2], vec![4, 2]);
+    block.ff.b2 = Tensor::new(vec![0.05, -0.15], vec![2]);
+    model
+  }
+
+  #[test]
+  fn gpt_backward_one_layer_d_token_emb_weight_matches_numerical_gradient() {
+    let model = fixture_gpt_one_layer();
+    let token_ids = [1usize, 0];
+    let d_logits = Tensor::new(
+      vec![
+        0.5, -1.0, 0.3, //
+        -0.2, 0.8, 0.1,
+      ],
+      vec![2, 3],
+    );
+
+    let grads = model.backward(&token_ids, &d_logits);
+
+    let d_logits_ref = &d_logits;
+    let token_ids_ref = &token_ids;
+    let loss_fn = |w: &Tensor| -> f32 {
+      let mut probe = fixture_gpt_one_layer();
+      for row_idx in 0..w.dim(0) {
+        let row = w.row(row_idx);
+        probe.token_emb.set_weight(row_idx, row.data());
+      }
+      let logits = probe.forward(token_ids_ref);
+      logits
+        .data()
+        .iter()
+        .zip(d_logits_ref.data())
+        .map(|(a, b)| a * b)
+        .sum()
+    };
+    let numerical = crate::test_utils::numerical_gradient(model.token_emb.weight(), loss_fn);
+
+    assert_eq!(grads.d_token_emb_weight.shape(), &[3, 2]);
+    for (got, want) in grads.d_token_emb_weight.data().iter().zip(numerical.data()) {
+      assert!(
+        (got - want).abs() < 1e-2,
+        "d_token_emb_weight (1-layer) mismatch: got {}, want {}",
+        got,
+        want
+      );
+    }
+  }
+
+  /// Deterministic "arbitrary" weight values for the end-to-end fixture.
+  /// `seed` just offsets the indexing so each parameter gets distinct
+  /// values. Kept small (|v| ≤ 0.3) to avoid exploding forward magnitudes.
+  fn arb_vec(n: usize, seed: f32) -> Vec<f32> {
+    (0..n)
+      .map(|i| ((i as f32 + seed) * 1.7).sin() * 0.3)
+      .collect()
+  }
+
+  /// End-to-end fixture. `d_model = 4` is the smallest dim that makes
+  /// layer norm non-degenerate (its Jacobian isn't zero almost
+  /// everywhere), so every gradient exercised here is a real numerical
+  /// signal — not the vacuous `0 == 0` we get at `d_model = 2`.
+  /// vocab=5, max_seq=4, d_model=4, heads=2, d_ff=8, layers=2.
+  fn fixture_gpt_d4() -> Gpt {
+    let mut model = Gpt::new(5, 4, 4, 2, 8, 2);
+    for t in 0..5 {
+      let row = arb_vec(4, t as f32 * 7.0 + 1.0);
+      model.token_emb.set_weight(t, &row);
+    }
+    for p in 0..4 {
+      let row = arb_vec(4, p as f32 * 7.0 + 100.0);
+      model.pos_emb.set_weight(p, &row);
+    }
+    // Shift gamma toward 1 so layer norm stays well-conditioned.
+    model.final_norm.gamma =
+      Tensor::new(arb_vec(4, 200.0).iter().map(|v| v + 1.0).collect(), vec![4]);
+    model.final_norm.beta = Tensor::new(arb_vec(4, 300.0), vec![4]);
+    model.output_proj = Tensor::new(arb_vec(20, 400.0), vec![4, 5]);
+    for b in 0..2 {
+      let seed = 1000.0 + b as f32 * 500.0;
+      let block = &mut model.blocks[b];
+      block.norm1.gamma = Tensor::new(arb_vec(4, seed).iter().map(|v| v + 1.0).collect(), vec![4]);
+      block.norm1.beta = Tensor::new(arb_vec(4, seed + 10.0), vec![4]);
+      block.self_attn.w_q = Tensor::new(arb_vec(16, seed + 20.0), vec![4, 4]);
+      block.self_attn.w_k = Tensor::new(arb_vec(16, seed + 30.0), vec![4, 4]);
+      block.self_attn.w_v = Tensor::new(arb_vec(16, seed + 40.0), vec![4, 4]);
+      block.self_attn.w_o = Tensor::new(arb_vec(16, seed + 50.0), vec![4, 4]);
+      block.norm2.gamma = Tensor::new(
+        arb_vec(4, seed + 60.0).iter().map(|v| v + 1.0).collect(),
+        vec![4],
+      );
+      block.norm2.beta = Tensor::new(arb_vec(4, seed + 70.0), vec![4]);
+      block.ff.w1 = Tensor::new(arb_vec(32, seed + 80.0), vec![4, 8]);
+      block.ff.b1 = Tensor::new(arb_vec(8, seed + 90.0), vec![8]);
+      block.ff.w2 = Tensor::new(arb_vec(32, seed + 100.0), vec![8, 4]);
+      block.ff.b2 = Tensor::new(arb_vec(4, seed + 110.0), vec![4]);
+    }
+    model
+  }
+
+  /// THE capstone test. Runs a real end-to-end gradient check: build a
+  /// small non-degenerate model, do forward → cross-entropy loss →
+  /// `cross_entropy_backward` → `Gpt::backward`, then numerically verify
+  /// *every* parameter's gradient against the finite-difference gradient
+  /// of the loss with only the forward pass. If any piece of backward
+  /// is wrong — a flipped sign, a transposed tensor, a mis-ordered block
+  /// loop — one of the assertions below will catch it.
+  #[test]
+  fn gpt_backward_e2e_gradient_check() {
+    use crate::loss::{cross_entropy, cross_entropy_backward};
+    use crate::test_utils::numerical_gradient;
+
+    let model = fixture_gpt_d4();
+    let token_ids = [2usize, 0, 3, 1];
+    let targets = [1usize, 2, 0, 4];
+
+    let logits = model.forward(&token_ids);
+    let d_logits = cross_entropy_backward(&logits, &targets);
+    let grads = model.backward(&token_ids, &d_logits);
+
+    let tol = 5e-3_f32;
+
+    // Helper: compare analytic gradient to numerical, element-wise.
+    let compare = |name: &str, analytic: &Tensor, numerical: &Tensor| {
+      assert_eq!(
+        analytic.shape(),
+        numerical.shape(),
+        "{name} shape mismatch: {:?} vs {:?}",
+        analytic.shape(),
+        numerical.shape()
+      );
+      for (i, (got, want)) in analytic.data().iter().zip(numerical.data()).enumerate() {
+        assert!(
+          (got - want).abs() < tol,
+          "{name}[{i}] mismatch: got {got}, want {want}"
+        );
+      }
+    };
+
+    // --- head params (not inside any block) ---
+    {
+      let loss_fn = |w: &Tensor| -> f32 {
+        let mut probe = fixture_gpt_d4();
+        probe.output_proj = w.clone();
+        cross_entropy(&probe.forward(&token_ids), &targets)
+      };
+      let numerical = numerical_gradient(&model.output_proj, loss_fn);
+      compare("d_output_proj", &grads.d_output_proj, &numerical);
+    }
+    {
+      let loss_fn = |w: &Tensor| -> f32 {
+        let mut probe = fixture_gpt_d4();
+        probe.final_norm.gamma = w.clone();
+        cross_entropy(&probe.forward(&token_ids), &targets)
+      };
+      let numerical = numerical_gradient(&model.final_norm.gamma, loss_fn);
+      compare("d_final_norm_gamma", &grads.d_final_norm_gamma, &numerical);
+    }
+    {
+      let loss_fn = |w: &Tensor| -> f32 {
+        let mut probe = fixture_gpt_d4();
+        probe.final_norm.beta = w.clone();
+        cross_entropy(&probe.forward(&token_ids), &targets)
+      };
+      let numerical = numerical_gradient(&model.final_norm.beta, loss_fn);
+      compare("d_final_norm_beta", &grads.d_final_norm_beta, &numerical);
+    }
+    {
+      let loss_fn = |w: &Tensor| -> f32 {
+        let mut probe = fixture_gpt_d4();
+        for row_idx in 0..w.dim(0) {
+          probe.token_emb.set_weight(row_idx, w.row(row_idx).data());
+        }
+        cross_entropy(&probe.forward(&token_ids), &targets)
+      };
+      let numerical = numerical_gradient(model.token_emb.weight(), loss_fn);
+      compare("d_token_emb_weight", &grads.d_token_emb_weight, &numerical);
+    }
+    {
+      let loss_fn = |w: &Tensor| -> f32 {
+        let mut probe = fixture_gpt_d4();
+        for row_idx in 0..w.dim(0) {
+          probe.pos_emb.set_weight(row_idx, w.row(row_idx).data());
+        }
+        cross_entropy(&probe.forward(&token_ids), &targets)
+      };
+      let numerical = numerical_gradient(model.pos_emb.weight(), loss_fn);
+      compare("d_pos_emb_weight", &grads.d_pos_emb_weight, &numerical);
+    }
+
+    // --- block params, for each block ---
+    for i in 0..model.blocks.len() {
+      let block = &model.blocks[i];
+      let bg = &grads.block_grads[i];
+
+      {
+        let loss_fn = |w: &Tensor| -> f32 {
+          let mut probe = fixture_gpt_d4();
+          probe.blocks[i].norm1.gamma = w.clone();
+          cross_entropy(&probe.forward(&token_ids), &targets)
+        };
+        let numerical = numerical_gradient(&block.norm1.gamma, loss_fn);
+        compare(
+          &format!("block[{i}].d_norm1_gamma"),
+          &bg.d_norm1_gamma,
+          &numerical,
+        );
+      }
+      {
+        let loss_fn = |w: &Tensor| -> f32 {
+          let mut probe = fixture_gpt_d4();
+          probe.blocks[i].norm1.beta = w.clone();
+          cross_entropy(&probe.forward(&token_ids), &targets)
+        };
+        let numerical = numerical_gradient(&block.norm1.beta, loss_fn);
+        compare(
+          &format!("block[{i}].d_norm1_beta"),
+          &bg.d_norm1_beta,
+          &numerical,
+        );
+      }
+      {
+        let loss_fn = |w: &Tensor| -> f32 {
+          let mut probe = fixture_gpt_d4();
+          probe.blocks[i].self_attn.w_q = w.clone();
+          cross_entropy(&probe.forward(&token_ids), &targets)
+        };
+        let numerical = numerical_gradient(&block.self_attn.w_q, loss_fn);
+        compare(&format!("block[{i}].d_w_q"), &bg.d_w_q, &numerical);
+      }
+      {
+        let loss_fn = |w: &Tensor| -> f32 {
+          let mut probe = fixture_gpt_d4();
+          probe.blocks[i].self_attn.w_k = w.clone();
+          cross_entropy(&probe.forward(&token_ids), &targets)
+        };
+        let numerical = numerical_gradient(&block.self_attn.w_k, loss_fn);
+        compare(&format!("block[{i}].d_w_k"), &bg.d_w_k, &numerical);
+      }
+      {
+        let loss_fn = |w: &Tensor| -> f32 {
+          let mut probe = fixture_gpt_d4();
+          probe.blocks[i].self_attn.w_v = w.clone();
+          cross_entropy(&probe.forward(&token_ids), &targets)
+        };
+        let numerical = numerical_gradient(&block.self_attn.w_v, loss_fn);
+        compare(&format!("block[{i}].d_w_v"), &bg.d_w_v, &numerical);
+      }
+      {
+        let loss_fn = |w: &Tensor| -> f32 {
+          let mut probe = fixture_gpt_d4();
+          probe.blocks[i].self_attn.w_o = w.clone();
+          cross_entropy(&probe.forward(&token_ids), &targets)
+        };
+        let numerical = numerical_gradient(&block.self_attn.w_o, loss_fn);
+        compare(&format!("block[{i}].d_w_o"), &bg.d_w_o, &numerical);
+      }
+      {
+        let loss_fn = |w: &Tensor| -> f32 {
+          let mut probe = fixture_gpt_d4();
+          probe.blocks[i].norm2.gamma = w.clone();
+          cross_entropy(&probe.forward(&token_ids), &targets)
+        };
+        let numerical = numerical_gradient(&block.norm2.gamma, loss_fn);
+        compare(
+          &format!("block[{i}].d_norm2_gamma"),
+          &bg.d_norm2_gamma,
+          &numerical,
+        );
+      }
+      {
+        let loss_fn = |w: &Tensor| -> f32 {
+          let mut probe = fixture_gpt_d4();
+          probe.blocks[i].norm2.beta = w.clone();
+          cross_entropy(&probe.forward(&token_ids), &targets)
+        };
+        let numerical = numerical_gradient(&block.norm2.beta, loss_fn);
+        compare(
+          &format!("block[{i}].d_norm2_beta"),
+          &bg.d_norm2_beta,
+          &numerical,
+        );
+      }
+      {
+        let loss_fn = |w: &Tensor| -> f32 {
+          let mut probe = fixture_gpt_d4();
+          probe.blocks[i].ff.w1 = w.clone();
+          cross_entropy(&probe.forward(&token_ids), &targets)
+        };
+        let numerical = numerical_gradient(&block.ff.w1, loss_fn);
+        compare(&format!("block[{i}].d_ff_w1"), &bg.d_ff_w1, &numerical);
+      }
+      {
+        let loss_fn = |w: &Tensor| -> f32 {
+          let mut probe = fixture_gpt_d4();
+          probe.blocks[i].ff.b1 = w.clone();
+          cross_entropy(&probe.forward(&token_ids), &targets)
+        };
+        let numerical = numerical_gradient(&block.ff.b1, loss_fn);
+        compare(&format!("block[{i}].d_ff_b1"), &bg.d_ff_b1, &numerical);
+      }
+      {
+        let loss_fn = |w: &Tensor| -> f32 {
+          let mut probe = fixture_gpt_d4();
+          probe.blocks[i].ff.w2 = w.clone();
+          cross_entropy(&probe.forward(&token_ids), &targets)
+        };
+        let numerical = numerical_gradient(&block.ff.w2, loss_fn);
+        compare(&format!("block[{i}].d_ff_w2"), &bg.d_ff_w2, &numerical);
+      }
+      {
+        let loss_fn = |w: &Tensor| -> f32 {
+          let mut probe = fixture_gpt_d4();
+          probe.blocks[i].ff.b2 = w.clone();
+          cross_entropy(&probe.forward(&token_ids), &targets)
+        };
+        let numerical = numerical_gradient(&block.ff.b2, loss_fn);
+        compare(&format!("block[{i}].d_ff_b2"), &bg.d_ff_b2, &numerical);
+      }
+    }
+  }
+
+  #[test]
+  fn gpt_backward_one_layer_block_d_ff_w2_matches_numerical_gradient() {
+    let model = fixture_gpt_one_layer();
+    let token_ids = [1usize, 0];
+    let d_logits = Tensor::new(
+      vec![
+        0.5, -1.0, 0.3, //
+        -0.2, 0.8, 0.1,
+      ],
+      vec![2, 3],
+    );
+
+    let grads = model.backward(&token_ids, &d_logits);
+
+    let d_logits_ref = &d_logits;
+    let token_ids_ref = &token_ids;
+    let loss_fn = |w: &Tensor| -> f32 {
+      let mut probe = fixture_gpt_one_layer();
+      probe.blocks[0].ff.w2 = w.clone();
+      let logits = probe.forward(token_ids_ref);
+      logits
+        .data()
+        .iter()
+        .zip(d_logits_ref.data())
+        .map(|(a, b)| a * b)
+        .sum()
+    };
+    let numerical = crate::test_utils::numerical_gradient(&model.blocks[0].ff.w2, loss_fn);
+
+    // FFN w2 shape for this fixture: [d_ff=4, d_model=2]
+    let d_ff_w2 = &grads.block_grads[0].d_ff_w2;
+    assert_eq!(d_ff_w2.shape(), &[4, 2]);
+    for (got, want) in d_ff_w2.data().iter().zip(numerical.data()) {
+      assert!(
+        (got - want).abs() < 1e-2,
+        "block_grads[0].d_ff_w2 mismatch: got {}, want {}",
+        got,
+        want
+      );
+    }
+  }
 
   #[test]
   fn gpt_new_creates_model_with_correct_structure() {
