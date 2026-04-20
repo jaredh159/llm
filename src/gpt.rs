@@ -18,12 +18,12 @@ pub struct Gpt {
 /// `Gpt::backward`, one field per parameter tensor in the model, plus a
 /// `Vec<TransformerBlockGrads>` with one entry per transformer block.
 pub struct GptGrads {
-  d_output_proj: Tensor,
+  d_output_proj: Tensor, //
   d_final_norm_gamma: Tensor,
   d_final_norm_beta: Tensor,
-  d_token_emb_weight: Tensor,
-  d_pos_emb_weight: Tensor,
-  block_grads: Vec<TransformerBlockGrads>,
+  d_token_emb_weight: Tensor,              //
+  d_pos_emb_weight: Tensor,                //
+  block_grads: Vec<TransformerBlockGrads>, //
 }
 
 impl Gpt {
@@ -52,6 +52,39 @@ impl Gpt {
       output_proj: Tensor::zeros(vec![d_model, vocab_size]),
       final_norm: LayerNorm::new(d_model),
     }
+  }
+
+  /// SGD = "stochastic gradient descent"
+  /// In-place SGD update. For every learnable parameter tensor `w` in the
+  /// model, applies `w -= lr * grad`, where `grad` is the matching tensor
+  /// in `grads`. Parameter structure must mirror `GptGrads` exactly —
+  /// same tensors, same order, same shapes.
+  pub fn sgd_step(&mut self, grads: &GptGrads, lr: f32) {
+    self.token_emb.weight = self
+      .token_emb
+      .weight
+      .sub(&grads.d_token_emb_weight.scale(lr));
+    self.pos_emb.weight = self.pos_emb.weight.sub(&grads.d_pos_emb_weight.scale(lr));
+    for (block, grad) in self.blocks.iter_mut().zip(&grads.block_grads) {
+      block.ff.w1 = block.ff.w1.sub(&grad.d_ff_w1.scale(lr));
+      block.ff.w2 = block.ff.w2.sub(&grad.d_ff_w2.scale(lr));
+      block.ff.b1 = block.ff.b1.sub(&grad.d_ff_b1.scale(lr));
+      block.ff.b2 = block.ff.b2.sub(&grad.d_ff_b2.scale(lr));
+      block.norm1.gamma = block.norm1.gamma.sub(&grad.d_norm1_gamma.scale(lr));
+      block.norm1.beta = block.norm1.beta.sub(&grad.d_norm1_beta.scale(lr));
+      block.norm2.gamma = block.norm2.gamma.sub(&grad.d_norm2_gamma.scale(lr));
+      block.norm2.beta = block.norm2.beta.sub(&grad.d_norm2_beta.scale(lr));
+      block.self_attn.w_q = block.self_attn.w_q.sub(&grad.d_w_q.scale(lr));
+      block.self_attn.w_k = block.self_attn.w_k.sub(&grad.d_w_k.scale(lr));
+      block.self_attn.w_v = block.self_attn.w_v.sub(&grad.d_w_v.scale(lr));
+      block.self_attn.w_o = block.self_attn.w_o.sub(&grad.d_w_o.scale(lr));
+    }
+    self.output_proj = self.output_proj.sub(&grads.d_output_proj.scale(lr));
+    self.final_norm.gamma = self
+      .final_norm
+      .gamma
+      .sub(&grads.d_final_norm_gamma.scale(lr));
+    self.final_norm.beta = self.final_norm.beta.sub(&grads.d_final_norm_beta.scale(lr));
   }
 
   /// Gradient of `Gpt::forward` with respect to every learnable parameter.
@@ -769,6 +802,65 @@ mod tests {
         compare(&format!("block[{i}].d_ff_b2"), &bg.d_ff_b2, &numerical);
       }
     }
+  }
+
+  /// Smoke test for the SGD update mechanics. Runs a real forward +
+  /// backward to produce a well-shaped `GptGrads`, snapshots a head-level
+  /// parameter (`output_proj`) and a block-internal parameter
+  /// (`blocks[0].ff.w2`), calls `sgd_step`, and verifies each new value
+  /// equals `old - lr * grad` element-wise.
+  ///
+  /// If this passes, the optimizer walks both the top-level params and
+  /// descends into the `Vec<TransformerBlock>` correctly. Covering the
+  /// remaining parameter tensors is just "did I remember all of them".
+  #[test]
+  fn sgd_step_applies_w_minus_lr_times_grad() {
+    use crate::loss::cross_entropy_backward;
+
+    let mut model = fixture_gpt_d4();
+    let token_ids = [2usize, 0, 3, 1];
+    let targets = [1usize, 2, 0, 4];
+
+    let logits = model.forward(&token_ids);
+    let d_logits = cross_entropy_backward(&logits, &targets);
+    let grads = model.backward(&token_ids, &d_logits);
+
+    // Snapshot one head param and one block-internal param.
+    let old_output_proj = model.output_proj.clone();
+    let old_block0_ff_w2 = model.blocks[0].ff.w2.clone();
+
+    let lr = 0.5_f32;
+    model.sgd_step(&grads, lr);
+
+    let check = |name: &str, new: &Tensor, old: &Tensor, grad: &Tensor| {
+      assert_eq!(new.shape(), old.shape(), "{name} shape changed");
+      for (i, ((n, o), g)) in new
+        .data()
+        .iter()
+        .zip(old.data())
+        .zip(grad.data())
+        .enumerate()
+      {
+        let want = o - lr * g;
+        assert!(
+          (n - want).abs() < 1e-6,
+          "{name}[{i}] expected {want}, got {n}"
+        );
+      }
+    };
+
+    check(
+      "output_proj",
+      &model.output_proj,
+      &old_output_proj,
+      &grads.d_output_proj,
+    );
+    check(
+      "blocks[0].ff.w2",
+      &model.blocks[0].ff.w2,
+      &old_block0_ff_w2,
+      &grads.block_grads[0].d_ff_w2,
+    );
   }
 
   #[test]

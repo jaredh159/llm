@@ -1,7 +1,7 @@
 use crate::tensor::Tensor;
 
 pub struct Embedding {
-  weight: Tensor,
+  pub weight: Tensor,
 }
 
 impl Embedding {
