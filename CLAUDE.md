@@ -37,30 +37,40 @@ implement before moving on.
 - [Stage 10a: Backward Primitives](./10a_backward_primitives.md) — complete
 - [Stage 10b: Component Backward Functions](./10b_component_backwards.md) — complete
 - [Stage 10c: Full Model Backward](./10c_full_model_backward.md) — complete
+- [Stage 11: Optimizer & Training Loop](./11_optimizer_training_loop.md) — complete
 
 ## Next up
-
-**Stage 11: Optimizer & Training Loop.** SGD is embarrassingly simple now that backprop
-exists: `w -= learning_rate * grad` for every weight. The training loop ties it all
-together — pull a training window from the token stream, run forward, compute loss, run
-backward, step the optimizer, repeat. First smoke test: verify the loss decreases over a
-handful of steps.
-
-The pieces:
-
-- An **SGD step** that, given a `Gpt` and its parallel `GptGrads`, applies
-  `w -= lr * grad` to every parameter tensor (token/pos embeddings, each block's
-  12 parameters, final_norm gamma/beta, output_proj). Mirrors the structure of
-  `GptGrads`.
-- A **training loop** that alternates `forward → cross_entropy → cross_entropy_backward
-  → Gpt::backward → sgd_step` on input/target pairs drawn from the tokenized corpus.
-- A **loss-decreases test** — the smoke test. A handful of steps on a fixed
-  input/target pair should monotonically reduce the loss. If that holds, the
-  gradient signs are right and the optimizer is wired correctly end-to-end.
-
-## Later
 
 **Stage 12: Training for Real.** Point it at `sample.txt`, run for enough steps that
 something interesting happens, generate text periodically to watch the model transition
 from random noise to vaguely-English-shaped output. The first time it produces a
 recognizable word is the payoff for everything above.
+
+The pieces (rough plan, likely to be refined as we go):
+
+- **Load & tokenize `sample.txt`**. Read it to a string, run the BPE tokenizer we
+  built in Stage 1, get a flat `Vec<usize>` of token IDs. One-time cost at startup.
+  Also needs a way to handle the fact that zero-initialized embeddings are a
+  degenerate fixed point — we'll need **random non-zero weight init** (small Gaussian
+  or uniform) before any real training can happen. This may warrant a small helper
+  like `Gpt::new_randomized` or a `randomize_weights` method.
+
+- **Training window sampler.** Each step, pick a `context_len`-sized window from the
+  token stream (random offset, or sequential walk with wrap-around) and turn it into
+  an `(inputs, targets)` pair via `make_training_pair`. Clean unit-test surface: given
+  a fixed token stream and offset, assert the expected window comes out.
+
+- **Real training loop.** `for step in 0..N { train_step(...) }`, with periodic loss
+  logging (every K steps) and periodic text generation (every K' steps) using the
+  existing `generate::generate` function. Watching the generated samples evolve from
+  gibberish → token salad → something word-shaped is the whole point of this stage.
+
+- **A `bin/train.rs` binary** that ties it all together: load, init, loop, log,
+  generate. Following the pattern of `bpe_playground.rs` / `generate_playground.rs`.
+
+- **Honest expectations.** At `sample.txt`-scale (~130 bytes) and toy model sizes
+  (`d_model` ≤ 32, a few layers), we won't get coherent prose — we'll get a model
+  that memorizes the sample and regurgitates fragments of it. That's fine; that's
+  exactly the demonstration. Pushing beyond would require a larger corpus, a bigger
+  model, and a better optimizer (Adam, LR schedule, weight decay), which is Stage 13+
+  territory if we ever go there.
