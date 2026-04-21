@@ -7,6 +7,7 @@ pub mod generate;
 pub mod gpt;
 pub mod layer_norm;
 pub mod loss;
+pub mod rng;
 pub mod tensor;
 #[cfg(test)]
 pub mod test_utils;

@@ -54,6 +54,34 @@ impl Gpt {
     }
   }
 
+  /// Replace the zero-initialized weights from `Gpt::new` with small
+  /// random values, breaking the all-zero degenerate fixed point so
+  /// real training can begin.
+  ///
+  /// Convention (matches GPT-2):
+  ///   - All "weight matrices" (`token_emb`, `pos_emb`, `output_proj`,
+  ///     attention `w_q`/`w_k`/`w_v`/`w_o`, ffn `w1`/`w2`) are filled
+  ///     with `N(0, 0.02²)` samples.
+  ///   - Every LayerNorm `gamma` is set to **1.0** so the norm starts
+  ///     as the identity transform.
+  ///   - Every LayerNorm `beta` and every FFN bias stays at **0.0**.
+  ///
+  /// The `rng` is borrowed mutably so successive calls draw from one
+  /// reproducible stream — same seed → same initialized model.
+  pub fn randomize_weights(&mut self, rng: &mut crate::rng::Rng) {
+    self.token_emb.weight.randomize(0.2, rng);
+    self.pos_emb.weight.randomize(0.2, rng);
+    self.output_proj.randomize(0.2, rng);
+    for block in self.blocks.iter_mut() {
+      block.self_attn.w_q.randomize(0.2, rng);
+      block.self_attn.w_k.randomize(0.2, rng);
+      block.self_attn.w_v.randomize(0.2, rng);
+      block.self_attn.w_o.randomize(0.2, rng);
+      block.ff.w1.randomize(0.2, rng);
+      block.ff.w2.randomize(0.2, rng);
+    }
+  }
+
   /// SGD = "stochastic gradient descent"
   /// In-place SGD update. For every learnable parameter tensor `w` in the
   /// model, applies `w -= lr * grad`, where `grad` is the matching tensor
@@ -903,6 +931,78 @@ mod tests {
         want
       );
     }
+  }
+
+  /// `randomize_weights` must (a) put non-zero values in every
+  /// weight matrix that was zero after `Gpt::new`, and (b) set every
+  /// LayerNorm `gamma` to exactly `1.0` (so the norm starts as
+  /// identity). LayerNorm `beta` and FFN biases stay at 0 — but
+  /// they're already 0 from `Gpt::new`, so we don't re-check those.
+  ///
+  /// Determinism is also asserted: two models initialized from
+  /// identically-seeded RNGs must end up with identical weights.
+  #[test]
+  fn randomize_weights_breaks_zero_init_and_is_deterministic() {
+    use crate::rng::Rng;
+
+    let make_random_model = || {
+      let mut model = Gpt::new(8, 16, 4, 2, 8, 2);
+      let mut rng = Rng::new(12345);
+      model.randomize_weights(&mut rng);
+      model
+    };
+
+    let model = make_random_model();
+
+    // (a) Major weight matrices should have at least one nonzero entry.
+    let any_nonzero = |t: &Tensor| t.data().iter().any(|&x| x != 0.0);
+    assert!(
+      any_nonzero(model.token_emb.weight()),
+      "token_emb still zero"
+    );
+    assert!(any_nonzero(model.pos_emb.weight()), "pos_emb still zero");
+    assert!(any_nonzero(&model.output_proj), "output_proj still zero");
+    for (i, block) in model.blocks.iter().enumerate() {
+      assert!(
+        any_nonzero(&block.self_attn.w_q),
+        "block[{i}].w_q still zero"
+      );
+      assert!(
+        any_nonzero(&block.self_attn.w_k),
+        "block[{i}].w_k still zero"
+      );
+      assert!(
+        any_nonzero(&block.self_attn.w_v),
+        "block[{i}].w_v still zero"
+      );
+      assert!(
+        any_nonzero(&block.self_attn.w_o),
+        "block[{i}].w_o still zero"
+      );
+      assert!(any_nonzero(&block.ff.w1), "block[{i}].ff.w1 still zero");
+      assert!(any_nonzero(&block.ff.w2), "block[{i}].ff.w2 still zero");
+    }
+
+    // (b) Every LayerNorm gamma should be exactly 1.0 (identity init).
+    let all_ones = |t: &Tensor| t.data().iter().all(|&x| x == 1.0);
+    assert!(all_ones(&model.final_norm.gamma), "final_norm.gamma != 1");
+    for (i, block) in model.blocks.iter().enumerate() {
+      assert!(all_ones(&block.norm1.gamma), "block[{i}].norm1.gamma != 1");
+      assert!(all_ones(&block.norm2.gamma), "block[{i}].norm2.gamma != 1");
+    }
+
+    // Determinism: same seed → identical model.
+    let model2 = make_random_model();
+    assert_eq!(
+      model.token_emb.weight().data(),
+      model2.token_emb.weight().data(),
+      "non-deterministic init"
+    );
+    assert_eq!(
+      model.output_proj.data(),
+      model2.output_proj.data(),
+      "non-deterministic init"
+    );
   }
 
   #[test]

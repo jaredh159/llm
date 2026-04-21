@@ -37,6 +37,29 @@ impl Tensor {
     Tensor::new(data, shape)
   }
 
+  /// Create a tensor filled with samples drawn from the normal
+  /// distribution `N(0, std²)` — mean 0, standard deviation `std`.
+  /// Used for initializing model weights so they aren't all zero
+  /// (which would freeze training at a degenerate fixed point).
+  ///
+  /// `rng` is taken `&mut` so successive calls advance the same
+  /// stream — call sites can pass one `Rng` to initialize many
+  /// tensors and stay deterministic across the whole sequence.
+  pub fn randn(shape: Vec<usize>, std: f32, rng: &mut crate::rng::Rng) -> Self {
+    Tensor::new(
+      (0..shape.iter().product())
+        .map(|_| rng.next_gaussian() * std)
+        .collect(),
+      shape,
+    )
+  }
+
+  pub fn randomize(&mut self, std: f32, rng: &mut crate::rng::Rng) {
+    for x in &mut self.data {
+      *x = rng.next_gaussian() * std;
+    }
+  }
+
   /// Returns the shape of the tensor.
   pub fn shape(&self) -> &[usize] {
     &self.shape
@@ -845,5 +868,32 @@ mod tests {
     let r1 = t.row(1);
     assert_eq!(r1.shape(), &[3]);
     assert_eq!(r1.data(), &[40.0, 50.0, 60.0]);
+  }
+
+  /// `Tensor::randn` must (a) produce the requested shape, (b) draw
+  /// from `N(0, std²)` — empirical mean ~0 and variance ~std² over
+  /// many samples, and (c) actually use the rng (not return zeros).
+  /// Tolerances are loose enough for a correct impl to pass easily
+  /// but tight enough to catch a forgotten `* std`, a wrong shape,
+  /// or a fill-with-zeros stub.
+  #[test]
+  fn randn_produces_requested_shape_and_distribution() {
+    use crate::rng::Rng;
+    let mut rng = Rng::new(99);
+    let std = 0.5;
+    let t = Tensor::randn(vec![100, 100], std, &mut rng);
+
+    assert_eq!(t.shape(), &[100, 100]);
+    let n = t.data().len() as f32;
+
+    let mean: f32 = t.data().iter().sum::<f32>() / n;
+    let variance: f32 = t.data().iter().map(|x| (x - mean).powi(2)).sum::<f32>() / n;
+
+    assert!(mean.abs() < 0.05, "expected mean ~0, got {mean}");
+    let want_var = std * std;
+    assert!(
+      (variance - want_var).abs() < 0.05,
+      "expected variance ~{want_var}, got {variance}"
+    );
   }
 }
