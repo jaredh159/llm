@@ -13,6 +13,26 @@ pub fn make_training_pair(tokens: &[usize]) -> (Vec<usize>, Vec<usize>) {
   (tokens[..tokens.len() - 1].to_vec(), tokens[1..].to_vec())
 }
 
+/// Pull a training window out of a flat token stream.
+///
+/// Reads `context_len + 1` tokens starting at `offset` and feeds them
+/// through `make_training_pair` to get `(inputs, targets)` of length
+/// `context_len` each. The `+1` is because next-token prediction needs
+/// one extra token at the end to serve as the final target.
+///
+/// Splitting this out (rather than computing offsets inline in the
+/// training loop) gives us a clean unit-test surface: given a known
+/// stream and offset, the exact window is predictable.
+///
+/// Panics if `offset + context_len + 1 > tokens.len()`.
+pub fn sample_window(
+  tokens: &[usize],
+  offset: usize,
+  context_len: usize,
+) -> (Vec<usize>, Vec<usize>) {
+  make_training_pair(&tokens[offset..offset + context_len + 1])
+}
+
 /// One full training step. Runs forward, computes cross-entropy loss,
 /// runs backward to produce gradients, then applies `sgd_step` to every
 /// parameter. Returns the loss computed *before* this step's update —
@@ -115,6 +135,83 @@ mod tests {
       );
       prev = cur;
     }
+  }
+
+  /// Given a known token stream, a fixed offset, and a fixed
+  /// context length, `sample_window` must:
+  ///   - Read exactly `context_len + 1` tokens starting at `offset`
+  ///   - Return `(inputs, targets)` shifted by one within that window
+  /// So for tokens `[10, 20, 30, 40, 50, 60]`, offset 1, context 3:
+  ///   window  = [20, 30, 40, 50]   (4 tokens = context_len + 1)
+  ///   inputs  = [20, 30, 40]
+  ///   targets = [30, 40, 50]
+  #[test]
+  fn sample_window_extracts_correct_slice_at_offset() {
+    let tokens = [10, 20, 30, 40, 50, 60];
+    let (inputs, targets) = sample_window(&tokens, 1, 3);
+    assert_eq!(inputs, vec![20, 30, 40]);
+    assert_eq!(targets, vec![30, 40, 50]);
+
+    // Also check offset 0 (start of stream).
+    let (inputs, targets) = sample_window(&tokens, 0, 2);
+    assert_eq!(inputs, vec![10, 20]);
+    assert_eq!(targets, vec![20, 30]);
+
+    // Also check the right edge: last legal offset for context_len=3
+    // on a 6-token stream is 6 - 3 - 1 = 2.
+    let (inputs, targets) = sample_window(&tokens, 2, 3);
+    assert_eq!(inputs, vec![30, 40, 50]);
+    assert_eq!(targets, vec![40, 50, 60]);
+  }
+
+  /// Full-pipeline integration test for stage 12: random weight init
+  /// (`randomize_weights`) → repeated windowed sampling
+  /// (`next_range` + `sample_window`) → `train_step` in a loop. If
+  /// every piece works, training a freshly-randomized model on a
+  /// short repeating synthetic token stream must drop the loss
+  /// substantially within ~100 steps. The stream is short and
+  /// repeats, so the model can essentially memorize it.
+  ///
+  /// Failure modes this catches:
+  ///   - `randomize_weights` producing init that's too large/small
+  ///     (training stalls or explodes)
+  ///   - `sample_window` returning the wrong slice shape
+  ///   - `next_range` clipping the high end (offset 0 gets stuck)
+  ///   - any drift in the train_step ↔ backward ↔ sgd pipeline
+  #[test]
+  fn random_init_plus_windowed_sampling_reduces_loss() {
+    use crate::rng::Rng;
+
+    let vocab = 8;
+    let context_len = 4;
+    let mut model = Gpt::new(vocab, context_len + 1, 8, 2, 16, 1);
+    let mut rng = Rng::new(42);
+    model.randomize_weights(&mut rng);
+
+    // Repeating synthetic stream — easy memorization target.
+    let tokens: Vec<usize> = (0..vocab).cycle().take(40).collect();
+
+    // Baseline loss on a fixed window before any training.
+    let (probe_inputs, probe_targets) = sample_window(&tokens, 0, context_len);
+    let initial_loss = cross_entropy(&model.forward(&probe_inputs), &probe_targets);
+
+    // Train for N steps, drawing a fresh random window each step.
+    let lr = 0.05;
+    let num_steps = 200;
+    let max_offset = tokens.len() - context_len; // last legal offset (exclusive)
+    for _ in 0..num_steps {
+      let offset = rng.next_range(0, max_offset);
+      let (inputs, targets) = sample_window(&tokens, offset, context_len);
+      train_step(&mut model, &inputs, &targets, lr);
+    }
+
+    // Final loss on the same probe window.
+    let final_loss = cross_entropy(&model.forward(&probe_inputs), &probe_targets);
+
+    assert!(
+      final_loss < initial_loss * 0.5,
+      "expected substantial loss reduction, got {initial_loss} -> {final_loss}"
+    );
   }
 
   #[test]
