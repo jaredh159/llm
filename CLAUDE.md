@@ -39,59 +39,32 @@ implement before moving on.
 - [Stage 10c: Full Model Backward](./10c_full_model_backward.md) — complete
 - [Stage 11: Optimizer & Training Loop](./11_optimizer_training_loop.md) — complete
 - [Stage 12: Random Init & Windowed Sampling](./12_random_init_and_windowing.md) — complete
+- [Stage 13: Train For Real](./13_train_for_real.md) — complete
 
 ## Next up
 
-**Stage 13: Train For Real (the binary).** Every primitive needed to train is
-now built and tested — random init, windowed sampling, `train_step`, `generate`,
-the BPE tokenizer. Stage 13 is where they all come together in a single
-program: point `bin/train.rs` at `sample.txt`, run for enough steps that
-something interesting happens, generate text periodically to watch the model
-transition from random noise to fragments of the source text. The first time
-it produces a recognizable word is the payoff for everything above.
+**Stage 14: Adam & Learning Rate Schedule.** Stage 13 successfully trained
+on a real corpus and produced recognizable English fragments, but loss
+plateaued around 5.5–6.0 (perplexity ~244) regardless of LR or step count
+— the well-known limitation of vanilla SGD on transformers. This stage
+upgrades the optimizer to **Adam** (per-parameter adaptive learning rates
+with momentum and second-moment running averages) and adds a **learning
+rate schedule** (warmup + decay). Both are standard practice for any real
+LLM training and should let us push loss meaningfully below the SGD
+plateau. Likely landed as one stage if the scope stays manageable; split
+if either piece grows.
 
-The pieces (rough plan, likely to be refined as we go):
+**Stage 15: Performance Pass.** Once Adam + LR schedule are in, training
+faster matters more than ever — we want to iterate on hyperparameters and
+watch the loss respond, and right now each `cargo run` is slow enough to
+discourage experimentation. Stage 15 is a focused pass through the hot
+paths to grab low-hanging optimization fruit. Not a rewrite, not a
+rearchitect — just whatever speedups are cheap given the existing code
+shape. Specific optimizations to attack are an open question and should
+be picked at the start of the stage based on profiling, not preemptively
+listed here.
 
-- **Load & tokenize `sample.txt`.** Read it to a string, run the BPE tokenizer
-  we built in Stage 1 (probably with a small vocab — 100s, not 10000s, given
-  the sample size), get a flat `Vec<usize>` of token IDs. One-time cost at
-  startup. Decide where the trained tokenizer lives — probably train it
-  inline at the top of the binary rather than serializing to disk.
-
-- **Build & randomize the model.** `Gpt::new(...)` then
-  `model.randomize_weights(&mut rng)`. The hyperparameter knobs to choose:
-  `vocab_size` (set by the tokenizer), `context_len`, `d_model`, `num_heads`,
-  `d_ff`, `num_layers`, the random seed, and `lr`. Start small — probably
-  `d_model = 16` or `32`, 1–2 layers, `context_len = 8` or `16`. Bigger
-  models train slower per step but learn more per step; we'll iterate.
-
-- **The training loop.** `for step in 0..N`: pick a random offset via
-  `rng.next_range(0, max_offset)`, slice with `sample_window`, run
-  `train_step`, log the loss every K steps, run `generate::generate` every
-  K' steps and print the output. Watching the generated samples evolve from
-  gibberish → token salad → fragments of `sample.txt` is the whole point.
-
-- **`bin/train.rs`** as the home for all of the above. Following the
-  loose pattern of `bpe_playground.rs` and `generate_playground.rs`, but
-  bigger and more "real" — this is a proper training program with side
-  effects (logging, generated samples), not a one-shot scratchpad.
-
-- **Honest expectations.** At `sample.txt`-scale (~130 bytes) and toy model
-  sizes, we won't get coherent prose — we'll get a model that memorizes the
-  sample and regurgitates fragments. That's the demonstration. Pushing
-  beyond would require a larger corpus, a bigger model, and a better
-  optimizer (Adam, LR schedule, weight decay), which is Stage 14+ territory
-  if we ever go there.
-
-- **Init scale revisit.** Stage 12 settled on `std = 0.2` because GPT-2's
-  `0.02` underflowed at our toy scale. With real text and longer training,
-  we may want to revisit — if generation stabilizes too quickly into
-  nonsense attractors, the init is probably too hot.
-
-The agent's role for Stage 13 is **lighter than usual**. The user wants to
-write `bin/train.rs` themselves — every piece has been built, the wiring is
-the payoff, and feeling the hyperparameter tradeoffs (lr, model size,
-context, log/generation cadence) is part of the learning. Scaffold the file
-with an outline of the program's phases (load → tokenize → init → loop →
-log/generate) and `todo!()` placeholders, then step back. Help with concept
-questions, debug stuck moments, but don't write the body.
+**Stage 16+: Back to training.** With a real optimizer and a faster
+training loop, return to the experimentation loop: bigger models, longer
+context, larger corpora, more steps. The plateau-busting and speed
+improvements from Stages 14–15 should make this much more tractable.

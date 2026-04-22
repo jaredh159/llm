@@ -76,7 +76,6 @@ impl MultiHeadAttention {
       let h_k = k.slice_cols(start, end);
       let h_v = v.slice_cols(start, end);
       let h_out = attention(&h_q, &h_k, &h_v);
-      println!("h_out: {h_out}");
       outputs.push(h_out);
     }
     let concat = Tensor::concat_cols(&outputs);
