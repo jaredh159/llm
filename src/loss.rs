@@ -9,16 +9,12 @@ use crate::tensor::Tensor;
 ///
 /// Returns the scalar **mean** loss across all positions.
 pub fn cross_entropy(logits: &Tensor, targets: &[usize]) -> f32 {
-  println!("logits: {logits}");
-  dbg!(targets);
   let mut sum = 0.0;
   let num_rows = logits.dim(0);
   // compute softmax over entire set of logits at once
   let probabilities = logits.softmax();
-  println!("probabilities: {probabilities}");
   for (i, row) in probabilities.rows().enumerate() {
     let token_probability = row[targets[i]];
-    println!("token_probability: {token_probability}");
     sum += -token_probability.ln();
   }
   sum / num_rows as f32
@@ -42,14 +38,11 @@ pub fn cross_entropy(logits: &Tensor, targets: &[usize]) -> f32 {
 /// in `cross_entropy`.
 pub fn cross_entropy_backward(logits: &Tensor, targets: &[usize]) -> Tensor {
   let mut grad = logits.softmax();
-  println!("softmax {grad}");
   let row_len = grad.dim(1);
   for (row_idx, &target) in targets.iter().enumerate() {
     grad.data[row_idx * row_len + target] -= 1.0; // <-- onehot
   }
-  println!("before scale {grad}");
   let scaled = grad.scale(1.0 / targets.len() as f32);
-  println!("after scale {scaled}");
   scaled
 }
 
@@ -149,7 +142,12 @@ mod tests {
     let numerical = numerical_gradient(&logits, |x| cross_entropy(x, &targets));
 
     assert_eq!(analytical.shape(), numerical.shape());
-    for (i, (a, n)) in analytical.data().iter().zip(numerical.data().iter()).enumerate() {
+    for (i, (a, n)) in analytical
+      .data()
+      .iter()
+      .zip(numerical.data().iter())
+      .enumerate()
+    {
       assert!(
         (a - n).abs() < 1e-3,
         "mismatch at index {i}: analytical={a}, numerical={n}"
