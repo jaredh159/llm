@@ -1,5 +1,6 @@
 use crate::gpt::Gpt;
 use crate::loss::*;
+use crate::optimizer::Adam;
 
 /// Split a token sequence into `(inputs, targets)` for next-token prediction.
 ///
@@ -43,6 +44,31 @@ pub fn train_step(model: &mut Gpt, inputs: &[usize], targets: &[usize], lr: f32)
   let d_logits = cross_entropy_backward(&logits, targets);
   let grads = model.backward(inputs, &d_logits);
   model.sgd_step(&grads, lr);
+  loss
+}
+
+/// One full Adam training step. Same contract as `train_step` — runs
+/// forward, computes cross-entropy loss, runs backward, then applies
+/// one Adam update. Returns the loss computed *before* the update, so
+/// a monotone-descending sequence of returned losses means training is
+/// working.
+///
+/// The `Adam` holds per-parameter state (`m`, `v`, `t`) and must be
+/// constructed once with `Adam::new(&model, lr)` before the loop —
+/// reusing the same `Adam` across calls is what makes the running
+/// averages accumulate and the step counter increment. Constructing
+/// a fresh `Adam` every call would be equivalent to SGD-with-extra-steps.
+pub fn train_step_adam(
+  model: &mut Gpt,
+  inputs: &[usize],
+  targets: &[usize],
+  adam: &mut Adam,
+) -> f32 {
+  let logits = model.forward(inputs);
+  let loss = cross_entropy(&logits, targets);
+  let d_logits = cross_entropy_backward(&logits, targets);
+  let grads = model.backward(inputs, &d_logits);
+  adam.step(model, &grads);
   loss
 }
 
@@ -208,6 +234,59 @@ mod tests {
     // Final loss on the same probe window.
     let final_loss = cross_entropy(&model.forward(&probe_inputs), &probe_targets);
 
+    assert!(
+      final_loss < initial_loss * 0.5,
+      "expected substantial loss reduction, got {initial_loss} -> {final_loss}"
+    );
+  }
+
+  /// Adam analog of `random_init_plus_windowed_sampling_reduces_loss`.
+  /// Exercises the full real-training pipeline — random init, windowed
+  /// sampling from a short repeating token stream, repeated Adam steps
+  /// — and asserts that loss drops substantially within a modest
+  /// budget of steps.
+  ///
+  /// This is the "Adam works in the real training loop" check. The SGD
+  /// version of this test needed `lr = 0.05` and 200 steps to cut loss
+  /// in half; Adam should do at least as well, usually better, with
+  /// its standard `lr = 1e-3`. Using the same step budget (200) and
+  /// bound (< initial/2) keeps the comparison honest.
+  ///
+  /// Failure modes this catches:
+  ///   - `train_step_adam` forgetting to call `adam.step` (loss stays
+  ///     flat at the random-init level).
+  ///   - Constructing a fresh `Adam` inside the step function instead
+  ///     of reusing the passed-in one (running averages reset every
+  ///     call, bias correction is always t=1, learning stalls).
+  ///   - Calling the wrong thing on the model (e.g., `model.sgd_step`
+  ///     instead of `adam.step`).
+  #[test]
+  fn adam_plus_windowed_sampling_reduces_loss() {
+    use crate::optimizer::Adam;
+    use crate::rng::Rng;
+
+    let vocab = 8;
+    let context_len = 4;
+    let mut model = Gpt::new(vocab, context_len + 1, 8, 2, 16, 1);
+    let mut rng = Rng::new(42);
+    model.randomize_weights(&mut rng);
+
+    let tokens: Vec<usize> = (0..vocab).cycle().take(40).collect();
+
+    let (probe_inputs, probe_targets) = sample_window(&tokens, 0, context_len);
+    let initial_loss = cross_entropy(&model.forward(&probe_inputs), &probe_targets);
+
+    let lr = 1e-3;
+    let mut adam = Adam::new(&model, lr);
+    let num_steps = 200;
+    let max_offset = tokens.len() - context_len;
+    for _ in 0..num_steps {
+      let offset = rng.next_range(0, max_offset);
+      let (inputs, targets) = sample_window(&tokens, offset, context_len);
+      train_step_adam(&mut model, &inputs, &targets, &mut adam);
+    }
+
+    let final_loss = cross_entropy(&model.forward(&probe_inputs), &probe_targets);
     assert!(
       final_loss < initial_loss * 0.5,
       "expected substantial loss reduction, got {initial_loss} -> {final_loss}"
