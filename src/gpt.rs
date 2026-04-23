@@ -14,18 +14,6 @@ pub struct Gpt {
   pub final_norm: LayerNorm,
 }
 
-/// Gradients for every learnable parameter in a `Gpt` model. Returned by
-/// `Gpt::backward`, one field per parameter tensor in the model, plus a
-/// `Vec<TransformerBlockGrads>` with one entry per transformer block.
-pub struct GptGrads {
-  d_output_proj: Tensor, //
-  d_final_norm_gamma: Tensor,
-  d_final_norm_beta: Tensor,
-  d_token_emb_weight: Tensor,              //
-  d_pos_emb_weight: Tensor,                //
-  block_grads: Vec<TransformerBlockGrads>, //
-}
-
 impl Gpt {
   /// Create a new GPT model.
   ///
@@ -229,6 +217,50 @@ impl Gpt {
     // all the rows except the last one (the new, generated token) are discarded
     let logits = normalized.matmul(&self.output_proj);
     logits
+  }
+}
+
+/// Gradients for every learnable parameter in a `Gpt` model. Returned by
+/// `Gpt::backward`, one field per parameter tensor in the model, plus a
+/// `Vec<TransformerBlockGrads>` with one entry per transformer block.
+pub struct GptGrads {
+  pub d_output_proj: Tensor,
+  pub d_final_norm_gamma: Tensor,
+  pub d_final_norm_beta: Tensor,
+  pub d_token_emb_weight: Tensor,
+  pub d_pos_emb_weight: Tensor,
+  pub block_grads: Vec<TransformerBlockGrads>,
+}
+
+impl GptGrads {
+  pub fn zeros_for_adam(model: &Gpt) -> Self {
+    let block = &model.blocks[0];
+    GptGrads {
+      d_output_proj: Tensor::zeros(model.output_proj.shape.clone()),
+      d_final_norm_gamma: Tensor::zeros(model.final_norm.gamma.shape.clone()),
+      d_final_norm_beta: Tensor::zeros(model.final_norm.beta.shape.clone()),
+      d_token_emb_weight: Tensor::zeros(model.token_emb.weight.shape.clone()),
+      d_pos_emb_weight: Tensor::zeros(model.pos_emb.weight.shape.clone()),
+      block_grads: model
+        .blocks
+        .iter()
+        .map(|grad| TransformerBlockGrads {
+          d_input: Tensor::zeros(vec![1]), // unused by adam
+          d_norm1_gamma: Tensor::zeros(block.norm1.gamma.shape.clone()),
+          d_norm1_beta: Tensor::zeros(block.norm1.beta.shape.clone()),
+          d_w_q: Tensor::zeros(block.self_attn.w_q.shape.clone()),
+          d_w_k: Tensor::zeros(block.self_attn.w_k.shape.clone()),
+          d_w_v: Tensor::zeros(block.self_attn.w_v.shape.clone()),
+          d_w_o: Tensor::zeros(block.self_attn.w_o.shape.clone()),
+          d_norm2_gamma: Tensor::zeros(block.norm1.gamma.shape.clone()),
+          d_norm2_beta: Tensor::zeros(block.norm1.beta.shape.clone()),
+          d_ff_w1: Tensor::zeros(block.ff.w1.shape.clone()),
+          d_ff_b1: Tensor::zeros(block.ff.b1.shape.clone()),
+          d_ff_w2: Tensor::zeros(block.ff.w2.shape.clone()),
+          d_ff_b2: Tensor::zeros(block.ff.b2.shape.clone()),
+        })
+        .collect(),
+    }
   }
 }
 

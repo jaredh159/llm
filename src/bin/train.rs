@@ -25,6 +25,7 @@ use std::time::Instant;
 
 use llm::generate::generate;
 use llm::gpt::Gpt;
+use llm::loss::cross_entropy;
 use llm::rng::Rng;
 use llm::tokenizer::Tokenizer;
 use llm::training::{self, sample_window, train_step};
@@ -32,27 +33,32 @@ use llm::training::{self, sample_window, train_step};
 // ---------- Tokenizer ----------
 // vocab_size will be 256 + NUM_MERGES. Scale this up (500-2000+)
 // for larger corpora so common words/subwords fit in one token.
-const NUM_MERGES: usize = 1024;
+const NUM_MERGES: usize = 4096;
 
 // ---------- Model ----------
-const CONTEXT_LEN: usize = 32;
+const CONTEXT_LEN: usize = 64;
 const D_MODEL: usize = 64;
 const NUM_HEADS: usize = 4;
-const D_FF: usize = 128;
+const D_FF: usize = 256;
 const NUM_LAYERS: usize = 4;
 // NB: generation past CONTEXT_LEN is on wobbly ground
 const MAX_SEQ_LEN: usize = 64; // must cover both CONTEXT_LEN and (prompt + GEN_TOKENS)
 
 // ---------- Training ----------
 const SEED: u64 = 42;
-const LR: f32 = 0.01;
-const NUM_STEPS: usize = 5000;
+const PEAK_LR: f32 = 1.0e-2;
+const NUM_STEPS: usize = 10000;
+const WARMUP_STEPS: usize = NUM_STEPS / 20;
 
 // ---------- Observability ----------
 const LOG_EVERY: usize = 50; // print loss every N steps
 const GENERATE_EVERY: usize = 250; // print a generated sample every N steps
 const GEN_PROMPT: &str = "Jesus tells us";
 const GEN_TOKENS: usize = 20;
+// Fixed eval set: N windows sampled once at startup, reused every log step
+// to produce a lower-noise loss signal than the single-window training loss.
+const NUM_EVAL_WINDOWS: usize = 8;
+const EVAL_SEED: u64 = 123;
 
 fn main() {
   let path = std::env::args()
@@ -103,21 +109,38 @@ fn main() {
   );
   let mut rng = Rng::new(SEED);
   model.randomize_weights(&mut rng);
+  let mut adam = llm::optimizer::Adam::new(&model, 0.0);
+
+  // Fixed eval windows: sampled once with a separate RNG so the training
+  // RNG stream is identical whether or not eval is enabled.
+  let mut eval_rng = Rng::new(EVAL_SEED);
+  let eval_windows: Vec<(Vec<usize>, Vec<usize>)> = (0..NUM_EVAL_WINDOWS)
+    .map(|_| {
+      let offset = eval_rng.next_range(0, token_ids.len() - CONTEXT_LEN - 1);
+      sample_window(&token_ids, offset, CONTEXT_LEN)
+    })
+    .collect();
 
   // ---------- Phase 3: Training loop ----------
 
   // ---------- Observability ----------
 
   for step in 0..NUM_STEPS {
-    //   - pick a random offset into the token stream
     let offset = rng.next_range(0, token_ids.len() - CONTEXT_LEN - 1);
     let (inputs, targets) = training::sample_window(&token_ids, offset, CONTEXT_LEN);
-    let loss = training::train_step(&mut model, &inputs, &targets, LR);
-    //   - sample_window -> (inputs, targets)
-    //   - train_step -> loss
-    //   - at LOG_EVERY cadence: print the loss
+    adam.lr = llm::optimizer::lr_schedule(step, WARMUP_STEPS, NUM_STEPS, PEAK_LR);
+    let loss = training::train_step_adam(&mut model, &inputs, &targets, &mut adam);
+
     if step % LOG_EVERY == 0 {
-      eprintln!("Loss: {loss}");
+      let eval_loss: f32 = eval_windows
+        .iter()
+        .map(|(i, t)| cross_entropy(&model.forward(i), t))
+        .sum::<f32>()
+        / eval_windows.len() as f32;
+      eprintln!(
+        "step={step:>5}  loss={loss:>8.4}  eval={eval_loss:>8.4}  lr={lr:>8.6}",
+        lr = adam.lr,
+      );
     }
 
     if step % GENERATE_EVERY == 0 {
@@ -129,7 +152,7 @@ fn main() {
       );
       let decoded = tokenizer.decode(&ids);
       println!(
-        "Generated:\n{}\n",
+        "\n{}\n",
         //lossy str
         String::from_utf8_lossy(&decoded)
       );
