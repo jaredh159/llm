@@ -294,12 +294,21 @@ impl Tensor {
   pub fn matmul(&self, other: &Tensor) -> Tensor {
     assert!(self.shape.len() == 2 && other.shape.len() == 2);
     assert!(self.shape[1] == other.shape[0]);
-    let mut t = Tensor::zeros(vec![self.shape[0], other.shape[1]]);
-    for m in 0..self.shape[0] {
-      for n in 0..other.shape[1] {
-        let index = t.index(&[m, n]);
-        for k in 0..self.shape[1] {
-          t.data[index] += self.get(&[m, k]) * other.get(&[k, n]);
+    let m_dim = self.shape[0];
+    let k_dim = self.shape[1];
+    let n_dim = other.shape[1];
+    let mut t = Tensor::zeros(vec![m_dim, n_dim]);
+    // Loop order m,k,n (not m,n,k) so the inner n-loop walks contiguous
+    // runs of `other` and the output. With m,n,k the inner loop strides
+    // `n_dim` through `other`, blowing the cache at scale.
+    for m in 0..m_dim {
+      let a_row_base = m * k_dim;
+      let c_row_base = m * n_dim;
+      for k in 0..k_dim {
+        let a_mk = self.data[a_row_base + k];
+        let b_row_base = k * n_dim;
+        for n in 0..n_dim {
+          t.data[c_row_base + n] += a_mk * other.data[b_row_base + n];
         }
       }
     }

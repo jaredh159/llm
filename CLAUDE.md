@@ -40,31 +40,45 @@ implement before moving on.
 - [Stage 11: Optimizer & Training Loop](./11_optimizer_training_loop.md) — complete
 - [Stage 12: Random Init & Windowed Sampling](./12_random_init_and_windowing.md) — complete
 - [Stage 13: Train For Real](./13_train_for_real.md) — complete
+- [Stage 14: Adam & Learning Rate Schedule](./14_adam_and_lr_schedule.md) — complete
+- [Stage 15: Performance Pass](./15_performance_pass.md) — complete
 
 ## Next up
 
-**Stage 14: Adam & Learning Rate Schedule.** Stage 13 successfully trained
-on a real corpus and produced recognizable English fragments, but loss
-plateaued around 5.5–6.0 (perplexity ~244) regardless of LR or step count
-— the well-known limitation of vanilla SGD on transformers. This stage
-upgrades the optimizer to **Adam** (per-parameter adaptive learning rates
-with momentum and second-moment running averages) and adds a **learning
-rate schedule** (warmup + decay). Both are standard practice for any real
-LLM training and should let us push loss meaningfully below the SGD
-plateau. Likely landed as one stage if the scope stays manageable; split
-if either piece grows.
+**Stage 16: Activation Caching.** The current `Gpt::backward` begins by
+re-running the whole forward pass to rebuild intermediates (block inputs,
+the post-`final_norm` tensor) that backward needs. Each component's
+`backward` does the same thing internally — attention recomputes Q/K/V
+and the softmax, FFN recomputes the pre-ReLU activation, etc. Bench shows
+the visible top-level recompute is ~11% of total step time; the hidden
+in-component recompute is probably another ~10%. This stage replaces the
+recompute-everything pattern with proper **activation caching**: every
+`forward` returns `(output, FwdCache)`, every `backward` takes
+`&FwdCache`. This is exactly what real autograd frameworks (PyTorch,
+TensorFlow, JAX) do under the hood — the educational payoff is
+understanding gradient tapes from the ground up, with a ~20% speedup as
+a side effect. Expected ~25-step touches across `embedding.rs`,
+`layer_norm.rs`, `attention.rs`, `ffn.rs`, `transformer_block.rs`, and
+`gpt.rs`.
 
-**Stage 15: Performance Pass.** Once Adam + LR schedule are in, training
-faster matters more than ever — we want to iterate on hyperparameters and
-watch the loss respond, and right now each `cargo run` is slow enough to
-discourage experimentation. Stage 15 is a focused pass through the hot
-paths to grab low-hanging optimization fruit. Not a rewrite, not a
-rearchitect — just whatever speedups are cheap given the existing code
-shape. Specific optimizations to attack are an open question and should
-be picked at the start of the stage based on profiling, not preemptively
-listed here.
+**Stage 17: Checkpointing.** Save/load for `Gpt` weights + `Adam` state
+(`m`, `v`, `t`) + tokenizer + training step count, so a long training run
+can be paused and resumed cleanly. Motivated by the "run overnight on a
+schedule for weeks" use case — at our scale, total checkpoint size stays
+under ~10MB, so it's cheap. The subtlety is *completeness*: forgetting
+to save Adam state means resume spikes loss for N steps while the moment
+buffers re-warm; forgetting to save step count means the LR schedule
+resets to warmup. Needs an integration test asserting that
+"resume-after-checkpoint" matches "continuous training" bit-for-bit.
 
-**Stage 16+: Back to training.** With a real optimizer and a faster
-training loop, return to the experimentation loop: bigger models, longer
-context, larger corpora, more steps. The plateau-busting and speed
-improvements from Stages 14–15 should make this much more tractable.
+**Gradient clipping** (cheap ~5-line addition — cap `||grad||₂` at a
+threshold before the optimizer sees it) is worth slotting in somewhere
+before serious training runs. Not a full stage; a sub-stage either
+alongside Stage 17 or just before Stage 18.
+
+**Stage 18+: Back to experimenting.** With activation caching +
+checkpointing + gradient clipping + fast matmul, real experimentation
+becomes tractable: bigger models (d_model 128-256, 8-12 layers), longer
+context (256-512), larger corpora, weekend-scale training runs. **AdamW**
+(Adam with decoupled weight decay) becomes relevant at whatever scale
+shows actual overfitting signal — at that point it's a ~15-line upgrade.
