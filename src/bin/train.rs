@@ -33,37 +33,37 @@ use llm::training::{self, sample_window, train_step};
 // ---------- Tokenizer ----------
 // vocab_size will be 256 + NUM_MERGES. Scale this up (500-2000+)
 // for larger corpora so common words/subwords fit in one token.
-const NUM_MERGES: usize = 4096;
+const NUM_MERGES: usize = 8192;
 
 // ---------- Model ----------
-const CONTEXT_LEN: usize = 64;
-const D_MODEL: usize = 64;
+const CONTEXT_LEN: usize = 128;
+const D_MODEL: usize = 96;
 const NUM_HEADS: usize = 4;
 const D_FF: usize = 256;
 const NUM_LAYERS: usize = 4;
 // NB: generation past CONTEXT_LEN is on wobbly ground
-const MAX_SEQ_LEN: usize = 64; // must cover both CONTEXT_LEN and (prompt + GEN_TOKENS)
+const MAX_SEQ_LEN: usize = 128; // must cover both CONTEXT_LEN and (prompt + GEN_TOKENS)
 
 // ---------- Training ----------
 const SEED: u64 = 42;
-const PEAK_LR: f32 = 1.0e-2;
-const NUM_STEPS: usize = 10000;
-const WARMUP_STEPS: usize = NUM_STEPS / 20;
+const PEAK_LR: f32 = 5.0e-3;
+const NUM_STEPS: usize = 250_000; // ~9.6h on calibrated 137.6ms/step
+const WARMUP_STEPS: usize = 2500; // 1% absolute, fixed (not ratio of NUM_STEPS)
 
 // ---------- Observability ----------
-const LOG_EVERY: usize = 50; // print loss every N steps
-const GENERATE_EVERY: usize = 250; // print a generated sample every N steps
-const GEN_PROMPT: &str = "Jesus tells us";
-const GEN_TOKENS: usize = 20;
+const LOG_EVERY: usize = 200; // print loss every N steps
+const GENERATE_EVERY: usize = 5000; // print a generated sample every N steps
+const GEN_PROMPT: &str = "When the light of Christ first appeared";
+const GEN_TOKENS: usize = 40;
 // Fixed eval set: N windows sampled once at startup, reused every log step
 // to produce a lower-noise loss signal than the single-window training loss.
-const NUM_EVAL_WINDOWS: usize = 8;
+const NUM_EVAL_WINDOWS: usize = 32;
 const EVAL_SEED: u64 = 123;
 
 fn main() {
   let path = std::env::args()
     .nth(1)
-    .unwrap_or_else(|| "turford.txt".to_string());
+    .unwrap_or_else(|| "fox.txt".to_string());
 
   // ---------- Phase 1: Load & tokenize ----------
   // Read the file, train the tokenizer on the full text, then
@@ -125,6 +125,7 @@ fn main() {
 
   // ---------- Observability ----------
 
+  let train_start = Instant::now();
   for step in 0..NUM_STEPS {
     let offset = rng.next_range(0, token_ids.len() - CONTEXT_LEN - 1);
     let (inputs, targets) = training::sample_window(&token_ids, offset, CONTEXT_LEN);
@@ -161,6 +162,20 @@ fn main() {
     //     `generate`, decode, print. This is the fun part — you'll
     //     watch it evolve from gibberish to token salad to
     //     fragments of the source.
+  }
+
+  // ---------- Calibration summary ----------
+  let elapsed = train_start.elapsed();
+  let secs = elapsed.as_secs_f32();
+  let per_step_ms = (secs * 1000.0) / NUM_STEPS as f32;
+  println!("\n=== timing ===");
+  println!(
+    "trained {NUM_STEPS} steps in {:.1}s  ({:.1} ms/step)",
+    secs, per_step_ms
+  );
+  for hours in [4.0f32, 8.0, 10.0, 12.0] {
+    let projected_steps = (hours * 3600.0 * 1000.0 / per_step_ms) as usize;
+    println!("  -> {hours:>4.1}h projected: {projected_steps:>9} steps");
   }
   //
   // Two wiring gotchas worth naming out loud:
