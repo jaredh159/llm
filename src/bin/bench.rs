@@ -62,9 +62,9 @@ fn main() {
   {
     let offset = rng.next_range(0, tokens.len() - CONTEXT_LEN - 1);
     let (inputs, targets) = sample_window(&tokens, offset, CONTEXT_LEN);
-    let logits = model.forward(&inputs);
+    let (logits, cache) = model.forward(&inputs);
     let d_logits = cross_entropy_backward(&logits, &targets);
-    let grads = model.backward(&inputs, &d_logits);
+    let grads = model.backward(&inputs, &d_logits, &cache);
     adam.step(&mut model, &grads);
   }
 
@@ -83,7 +83,7 @@ fn main() {
     let (inputs, targets) = sample_window(&tokens, offset, CONTEXT_LEN);
 
     let t0 = Instant::now();
-    let logits = model.forward(&inputs);
+    let (logits, cache) = model.forward(&inputs);
     let _loss = cross_entropy(&logits, &targets);
     fwd.push(t0.elapsed());
 
@@ -145,16 +145,17 @@ fn backward_with_phase_timings(
 
   // Phase 0: recompute forward intermediates (backward needs them).
   let t = Instant::now();
-  let token_embeddings = model.token_emb.forward(token_ids);
+  let (token_embeddings, token_emb_cache) = model.token_emb.forward(token_ids);
   let positions: Vec<usize> = (0..seq_len).collect();
-  let positional_embeddings = model.pos_emb.forward(&positions);
+  let (positional_embeddings, pos_emb_cache) = model.pos_emb.forward(&positions);
   let mut x = token_embeddings.add(&positional_embeddings);
   let mut block_inputs = Vec::with_capacity(model.blocks.len());
   for block in &model.blocks {
     block_inputs.push(x.clone());
-    x = block.forward(&x);
+    let (out, _) = block.forward(&x);
+    x = out;
   }
-  let normalized = model.final_norm.forward(&x);
+  let (normalized, final_norm_cache) = model.final_norm.forward(&x);
   phase_times[0] += t.elapsed();
 
   // Phase 1: output projection matmul_backward.
@@ -166,14 +167,17 @@ fn backward_with_phase_timings(
   // Phase 2: final_norm.backward.
   let t = Instant::now();
   let (mut d_x, d_final_norm_gamma, d_final_norm_beta) =
-    model.final_norm.backward(&x, &d_normalized);
+    model
+      .final_norm
+      .backward(&x, &d_normalized, &final_norm_cache);
   phase_times[2] += t.elapsed();
 
   // Phase 3: transformer block backward, reversed.
   let t = Instant::now();
   let mut block_grads = Vec::with_capacity(model.blocks.len());
   for (i, block) in model.blocks.iter().enumerate().rev() {
-    let block_grad = block.backward(&block_inputs[i], &d_x);
+    let (_, block_cache) = block.forward(&block_inputs[i]);
+    let block_grad = block.backward(&block_inputs[i], &d_x, &block_cache);
     d_x = block_grad.d_input.clone();
     block_grads.push(block_grad);
   }
@@ -183,8 +187,12 @@ fn backward_with_phase_timings(
   // Phase 4: embedding-sum split + both embedding table backwards.
   let t = Instant::now();
   let (d_tok_out, d_pos_out) = Tensor::add_backward(&d_x);
-  let d_token_emb_weight = model.token_emb.backward(token_ids, &d_tok_out);
-  let d_pos_emb_weight = model.pos_emb.backward(&positions, &d_pos_out);
+  let d_token_emb_weight = model
+    .token_emb
+    .backward(token_ids, &d_tok_out, &token_emb_cache);
+  let d_pos_emb_weight = model
+    .pos_emb
+    .backward(&positions, &d_pos_out, &pos_emb_cache);
   phase_times[4] += t.elapsed();
 
   GptGrads {
@@ -204,7 +212,5 @@ fn print_stats(name: &str, xs: &[Duration]) {
   let mean = v.iter().sum::<f64>() / v.len() as f64;
   let min = v[0];
   let max = v[v.len() - 1];
-  println!(
-    "{name}: {median:>7.3}ms median  {mean:>7.3}ms mean  [{min:>6.3}, {max:>6.3}]"
-  );
+  println!("{name}: {median:>7.3}ms median  {mean:>7.3}ms mean  [{min:>6.3}, {max:>6.3}]");
 }

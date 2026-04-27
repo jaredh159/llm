@@ -25,6 +25,13 @@ implement before moving on.
 
 ## Progress
 
+The linked stage documents below are **post-mortems**, recorded *after* each stage
+wraps up. They are an exhaustive retrospective recounting how the stage went — what
+was built, questions that came up, things that were tricky, etc. They are **not**
+specs or plans written at the start of a stage, and the agent should never try to
+write or scaffold one at the beginning of a stage. Treat them as read-only historical
+context.
+
 - [Stage 1: BPE Tokenizer](./01_tokenizer.md) — complete
 - [Stage 2: Tensors](./02_tensors.md) — complete
 - [Stage 3: Embeddings](./03_embeddings.md) — complete

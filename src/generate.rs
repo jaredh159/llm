@@ -30,7 +30,7 @@ pub fn generate(
 
   for _ in 0..num_tokens {
     // 1. Run the model's forward pass on the current sequence
-    let logits = model.forward(&sequence);
+    let (logits, cache) = model.forward(&sequence);
 
     // 2. Extract the last row of logits (the prediction for the next token)
     let next_token_logits = logits.row(sequence.len() - 1);

@@ -5,6 +5,14 @@ pub struct LayerNorm {
   pub beta: Tensor,
 }
 
+/// Activations stashed by `forward` and consumed by `backward`, so backward
+/// no longer has to recompute them. This is the leaf-node version of the
+/// same pattern PyTorch / JAX / TensorFlow build into their autograd tapes.
+pub struct LayerNormCache {
+  stddevs: Vec<f32>,
+  x_hat: Tensor,
+}
+
 impl LayerNorm {
   pub const EPS: f32 = 1e-5;
 }
@@ -20,10 +28,19 @@ impl LayerNorm {
   }
 
   /// Apply layer normalization to a 2D tensor of shape [seq_len, dim].
-  /// Each row is normalized independently. Returns a new tensor of the same shape.
-  pub fn forward(&self, input: &Tensor) -> Tensor {
+  /// Each row is normalized independently. Returns the output tensor and a
+  /// `LayerNormCache` of intermediates that `backward` will consume — see
+  /// `LayerNormCache`'s doc comment.
+  ///
+  /// The math here is unchanged. The work is to also stash the row-wise
+  /// `x̂` values and per-row stddevs into the cache as you compute them in
+  /// the loop below — both are already being calculated; you just need a
+  /// place to put them.
+  pub fn forward(&self, input: &Tensor) -> (Tensor, LayerNormCache) {
     let mut data = vec![0.0; input.data().len()];
     let num_cols = input.shape()[1];
+    let mut x_hat = vec![0.0; input.data.len()];
+    let mut stddevs = Vec::with_capacity(input.dim(0));
     for (row_idx, row) in input.rows().enumerate() {
       let row_start = row_idx * num_cols;
       let mean = row.iter().copied().sum::<f32>() / num_cols as f32;
@@ -34,12 +51,21 @@ impl LayerNorm {
         .sum::<f32>()
         / num_cols as f32;
 
+      let stddev = (variance + LayerNorm::EPS).sqrt();
+      stddevs.push(stddev);
       for col_idx in 0..num_cols {
-        let norm = (row[col_idx] - mean) / (variance + LayerNorm::EPS).sqrt();
+        let norm = (row[col_idx] - mean) / stddev;
+        // PERF: could i remove the .get calls and cache/inline the index math?
         data[row_start + col_idx] = norm * self.gamma.get(&[col_idx]) + self.beta.get(&[col_idx]);
+        x_hat[row_start + col_idx] = norm;
       }
     }
-    Tensor::new(data, input.shape().to_vec())
+    let output = Tensor::new(data, input.shape().to_vec());
+    let cache = LayerNormCache {
+      stddevs,
+      x_hat: Tensor::new(x_hat, input.shape.clone()),
+    };
+    (output, cache)
   }
 
   /// Gradient of `forward` with respect to its input and learned parameters.
@@ -81,67 +107,36 @@ impl LayerNorm {
   ///
   /// - `input`:    the `x` that was fed into `forward`, shape `[M, N]`.
   /// - `d_output`: the upstream gradient `dL/dy`, shape `[M, N]`.
-  pub fn backward(&self, input: &Tensor, d_output: &Tensor) -> (Tensor, Tensor, Tensor) {
+  /// - `_cache`:   intermediates from the matching `forward` call. Threaded
+  ///               through here for the signature but **not yet read** —
+  ///               step 1 below still recomputes. The next increment swaps
+  ///               that recompute out for `_cache`-reads and renames this
+  ///               to `cache`.
+  pub fn backward(
+    &self,
+    input: &Tensor,
+    d_output: &Tensor,
+    cache: &LayerNormCache,
+  ) -> (Tensor, Tensor, Tensor) {
     let num_cols = d_output.dim(1);
     let num_rows = d_output.dim(0);
     let mut d_input = Tensor::zeros(input.shape().to_vec());
     let mut d_gamma = Tensor::zeros(self.gamma.shape().to_vec());
     let mut d_beta = Tensor::zeros(self.beta.shape().to_vec());
-    // ─────────────────────────────────────────────────────────────────────────
-    // Step 1: recompute x̂ from `input`. This is the same math as `forward`
-    // (see lines 27–39 above) minus the γ/β step. You need x̂ for BOTH
-    // d_gamma and d_input, so compute it once here and reuse.
-    //
-    // For each row x = [x_0, x_1, ..., x_{N-1}] in `input`:
-    //
-    //   N        = num_cols  (length of the row)
-    //   μ        = (x_0 + x_1 + ... + x_{N-1}) / N           ← row mean
-    //   σ²       = ((x_0 - μ)² + (x_1 - μ)² + ...) / N       ← row variance
-    //   stddev   = sqrt(σ² + ε)                              ← ε = LayerNorm::EPS
-    //   x̂_i      = (x_i - μ) / stddev      for each i        ← the normalized row
-    //
-    // Store x̂ in a tensor the same shape as `input`, one row at a time.
-    // ─────────────────────────────────────────────────────────────────────────
-    // PERF: x_hat (and more?) could be cached from the forward pass, before *y/B
-    let mut stddevs = Vec::with_capacity(input.dim(0));
-    let mut x_hat = Tensor::zeros(input.shape().to_vec());
-    for (row_idx, row) in input.rows().enumerate() {
-      let row_start = row_idx * num_cols;
-      let mean = row.iter().copied().sum::<f32>() / num_cols as f32;
-      let variance = row
-        .iter()
-        .copied()
-        .map(|v| (v - mean) * (v - mean))
-        .sum::<f32>()
-        / num_cols as f32;
 
-      let stddev = (variance + LayerNorm::EPS).sqrt();
-      stddevs.push(stddev);
-
-      for col_idx in 0..num_cols {
-        let norm = (row[col_idx] - mean) / stddev;
-        x_hat.data[row_start + col_idx] = norm;
-      }
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // Step 2: d_beta — already done. Column-wise sum of d_output.
-    // ─────────────────────────────────────────────────────────────────────────
     for row_idx in 0..num_rows {
-      // PERF: fuse with step 3
       for col_idx in 0..num_cols {
+        // ─────────────────────────────────────────────────────────────────────────
+        // Step 2: d_beta — already done. Column-wise sum of d_output.
+        // ─────────────────────────────────────────────────────────────────────────
         d_beta.data[col_idx] += d_output.get(&[row_idx, col_idx]);
-      }
-    }
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // Step 3: d_gamma — column-wise sum of d_output · x̂ (elementwise).
-    //
-    //   d_gamma[i] = Σ_rows  d_output[row, i] · x̂[row, i]
-    // ─────────────────────────────────────────────────────────────────────────
-    for row_idx in 0..num_rows {
-      for col_idx in 0..num_cols {
-        d_gamma.data[col_idx] += d_output.get(&[row_idx, col_idx]) * x_hat.get(&[row_idx, col_idx]);
+        // ─────────────────────────────────────────────────────────────────────────
+        // Step 3: d_gamma — column-wise sum of d_output · x̂ (elementwise).
+        //
+        //   d_gamma[i] = Σ_rows  d_output[row, i] · x̂[row, i]
+        // ─────────────────────────────────────────────────────────────────────────
+        d_gamma.data[col_idx] +=
+          d_output.get(&[row_idx, col_idx]) * cache.x_hat.get(&[row_idx, col_idx]);
       }
     }
 
@@ -171,14 +166,14 @@ impl LayerNorm {
         let d_x_hat_i = d_output.get(&[row_idx, col_idx]) * self.gamma.get(&[col_idx]);
         d_x_hat_is[col_idx] = d_x_hat_i;
         mean_d_x_hat += d_x_hat_i;
-        mean_d_x_hat_x_hat += d_x_hat_i * x_hat.get(&[row_idx, col_idx]);
+        mean_d_x_hat_x_hat += d_x_hat_i * cache.x_hat.get(&[row_idx, col_idx]);
       }
       mean_d_x_hat /= num_cols as f32;
       mean_d_x_hat_x_hat /= num_cols as f32;
-      let inv_stddev = 1.0 / stddevs[row_idx];
+      let inv_stddev = 1.0 / cache.stddevs[row_idx];
       for col_idx in 0..num_cols {
         let d_x_hat_i = d_x_hat_is[col_idx];
-        let x_hat_i = x_hat.get(&[row_idx, col_idx]);
+        let x_hat_i = cache.x_hat.get(&[row_idx, col_idx]);
         let rest = d_x_hat_i - mean_d_x_hat - x_hat_i * mean_d_x_hat_x_hat;
         d_input.set(&[row_idx, col_idx], inv_stddev * rest);
       }
@@ -192,6 +187,129 @@ impl LayerNorm {
 mod tests {
   use super::*;
   use crate::test_utils::numerical_gradient;
+
+  /// First step of activation caching: the leaf layer (LayerNorm) hands
+  /// `backward` everything it needs to skip its "Step 1" recompute. This
+  /// test pins the contents of that cache.
+  ///
+  /// The two pieces are exactly what the existing `backward` rebuilds in
+  /// step 1 (under the `// PERF:` comment) — the row-wise normalized values
+  /// `x̂` (before γ/β are applied), shape `[M, N]`, and the per-row stddevs,
+  /// shape `[M]` as a `Vec<f32>`.
+  ///
+  /// Two rows in the fixture so `stddevs` being a per-row Vec is forced
+  /// (one row would let a `f32` masquerade as the right type).
+  #[test]
+  fn forward_returns_cache_with_xhat_and_stddevs() {
+    let ln = LayerNorm::new(3);
+    let input = Tensor::new(vec![1.0, 2.0, 3.0, 4.0, 4.0, 4.0], vec![2, 3]);
+    let (_output, cache) = ln.forward(&input);
+
+    // x̂ row 0: mean=2, var=2/3, stddev≈0.81650 → [-1.2247, 0, 1.2247]
+    // x̂ row 1: mean=4, var=0,   stddev≈0.00316 → [0, 0, 0]
+    assert_eq!(cache.x_hat.shape(), &[2, 3]);
+    let xh = cache.x_hat.data();
+    assert!((xh[0] - -1.2247).abs() < 1e-3, "x_hat[0,0]={}", xh[0]);
+    assert!((xh[1] - 0.0).abs() < 1e-3, "x_hat[0,1]={}", xh[1]);
+    assert!((xh[2] - 1.2247).abs() < 1e-3, "x_hat[0,2]={}", xh[2]);
+    assert!((xh[3] - 0.0).abs() < 1e-3, "x_hat[1,0]={}", xh[3]);
+    assert!((xh[4] - 0.0).abs() < 1e-3, "x_hat[1,1]={}", xh[4]);
+    assert!((xh[5] - 0.0).abs() < 1e-3, "x_hat[1,2]={}", xh[5]);
+
+    // One stddev per row.
+    assert_eq!(cache.stddevs.len(), 2);
+    let expected_row0 = (2.0_f32 / 3.0 + LayerNorm::EPS).sqrt();
+    let expected_row1 = LayerNorm::EPS.sqrt();
+    assert!(
+      (cache.stddevs[0] - expected_row0).abs() < 1e-5,
+      "stddevs[0]={}",
+      cache.stddevs[0]
+    );
+    assert!(
+      (cache.stddevs[1] - expected_row1).abs() < 1e-5,
+      "stddevs[1]={}",
+      cache.stddevs[1]
+    );
+  }
+
+  /// Drives the second half of the LayerNorm caching swap: `backward`
+  /// should stop recomputing `x̂` / stddevs from `input` (the block under
+  /// the `// PERF:` comment, lines ~151-170) and instead read them from
+  /// the cache it was handed.
+  ///
+  /// The existing backward tests can't distinguish "recomputed" from
+  /// "read from cache" because both produce the same numbers when the
+  /// cache is consistent with `input`. To force the question, we hand
+  /// `backward` a cache built from one input, but pass a *different*
+  /// `input` value (same shape) — if backward really uses the cache,
+  /// the gradient ignores `bogus_input` entirely and matches the cached
+  /// activations. Today's recompute-from-input version will fail this.
+  ///
+  /// Once it passes, `_cache` becomes `cache` (it's read), and the step-1
+  /// recompute block goes away. (`input` may then become unused inside
+  /// backward — keep the parameter for now; the wider signature cleanup
+  /// belongs to a later increment.)
+  #[test]
+  fn backward_reads_xhat_and_stddevs_from_cache_not_input() {
+    let mut ln = LayerNorm::new(3);
+    ln.gamma = Tensor::new(vec![1.5, 0.7, 1.2], vec![3]);
+    ln.beta = Tensor::new(vec![0.3, -0.1, 0.2], vec![3]);
+
+    let real_input = Tensor::new(vec![0.5, -1.2, 2.3, 0.8, -0.3, 1.5], vec![2, 3]);
+    // same shape, wildly different values — would produce very different
+    // x̂/stddev if backward recomputed from this.
+    let bogus_input = Tensor::new(vec![99.0, -88.0, 77.0, -66.0, 55.0, -44.0], vec![2, 3]);
+    let d_output = Tensor::new(vec![0.2, -0.5, 0.9, -0.1, 0.7, 0.3], vec![2, 3]);
+
+    // Cache is consistent with real_input.
+    let (_, cache) = ln.forward(&real_input);
+
+    // Reference: matched input + cache.
+    let (expected_d_input, expected_d_gamma, expected_d_beta) =
+      ln.backward(&real_input, &d_output, &cache);
+
+    // Mismatched: cache from real_input, but `input` parameter is bogus.
+    // If backward is reading the cache, the gradient ignores bogus_input
+    // and matches the reference exactly.
+    let (actual_d_input, actual_d_gamma, actual_d_beta) =
+      ln.backward(&bogus_input, &d_output, &cache);
+
+    for (i, (a, e)) in actual_d_input
+      .data()
+      .iter()
+      .zip(expected_d_input.data())
+      .enumerate()
+    {
+      assert!(
+        (a - e).abs() < 1e-5,
+        "d_input[{i}]: actual={a}, expected={e} — backward must read cache"
+      );
+    }
+    for (i, (a, e)) in actual_d_gamma
+      .data()
+      .iter()
+      .zip(expected_d_gamma.data())
+      .enumerate()
+    {
+      assert!(
+        (a - e).abs() < 1e-5,
+        "d_gamma[{i}]: actual={a}, expected={e} — backward must read cache"
+      );
+    }
+    // d_beta only depends on d_output, so it would match either way — but
+    // include it for completeness.
+    for (i, (a, e)) in actual_d_beta
+      .data()
+      .iter()
+      .zip(expected_d_beta.data())
+      .enumerate()
+    {
+      assert!(
+        (a - e).abs() < 1e-5,
+        "d_beta[{i}]: actual={a}, expected={e}"
+      );
+    }
+  }
 
   #[test]
   fn backward_d_input_matches_numerical_gradient() {
@@ -212,10 +330,11 @@ mod tests {
     ln.gamma = Tensor::new(vec![1.5, 0.7, 1.2], vec![3]);
     ln.beta = Tensor::new(vec![0.3, -0.1, 0.2], vec![3]);
 
-    let (analytical_d_input, _d_gamma, _d_beta) = ln.backward(&input, &d_output);
+    let (_, cache) = ln.forward(&input);
+    let (analytical_d_input, _d_gamma, _d_beta) = ln.backward(&input, &d_output, &cache);
 
     let numerical_d_input = numerical_gradient(&input, |x| {
-      let y = ln.forward(x);
+      let (y, _) = ln.forward(x);
       y.data()
         .iter()
         .zip(d_output.data())
@@ -268,7 +387,8 @@ mod tests {
     ln.gamma = Tensor::new(vec![1.5, 0.7, 1.2], vec![3]);
     ln.beta = Tensor::new(vec![0.3, -0.1, 0.2], vec![3]);
 
-    let (_d_input, analytical_d_gamma, _d_beta) = ln.backward(&input, &d_output);
+    let (_, cache) = ln.forward(&input);
+    let (_d_input, analytical_d_gamma, _d_beta) = ln.backward(&input, &d_output, &cache);
 
     // Numerical gradient: treat γ as the variable being perturbed. The scalar
     // loss is the inner product of d_output with the forward output.
@@ -277,7 +397,7 @@ mod tests {
         gamma: gamma.clone(),
         beta: ln.beta.clone(),
       };
-      let y = probe.forward(&input);
+      let (y, _) = probe.forward(&input);
       y.data()
         .iter()
         .zip(d_output.data())
@@ -311,7 +431,8 @@ mod tests {
     // d_output values chosen asymmetrically across rows AND columns so a
     // wrong-axis sum would produce visibly different (wrong) numbers.
     let d_output = Tensor::new(vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0], vec![2, 3]);
-    let (_d_input, _d_gamma, d_beta) = ln.backward(&input, &d_output);
+    let (_, cache) = ln.forward(&input);
+    let (_d_input, _d_gamma, d_beta) = ln.backward(&input, &d_output, &cache);
 
     // Column sums: [1+4, 2+5, 3+6] = [5, 7, 9]
     assert_eq!(d_beta.shape(), &[3]);
@@ -331,7 +452,7 @@ mod tests {
   fn test_forward_single_row() {
     let ln = LayerNorm::new(4);
     let input = Tensor::new(vec![2.0, 4.0, 6.0, 8.0], vec![1, 4]);
-    let output = ln.forward(&input);
+    let (output, _) = ln.forward(&input);
     assert_eq!(output.shape(), &[1, 4]);
     // mean=5, variance=5, sqrt(5+eps)≈2.23607
     // (2-5)/2.23607 ≈ -1.3416, (4-5)/2.23607 ≈ -0.4472
@@ -348,7 +469,7 @@ mod tests {
     let ln = LayerNorm::new(3);
     // two tokens, each with 3-dim embeddings
     let input = Tensor::new(vec![1.0, 2.0, 3.0, 4.0, 4.0, 4.0], vec![2, 3]);
-    let output = ln.forward(&input);
+    let (output, _) = ln.forward(&input);
     assert_eq!(output.shape(), &[2, 3]);
     let data = output.data();
     // row 0: [1,2,3], mean=2, var=2/3, sqrt(2/3+eps)≈0.8165
@@ -368,7 +489,7 @@ mod tests {
     ln.gamma = Tensor::new(vec![2.0, 2.0, 2.0, 2.0], vec![4]);
     ln.beta = Tensor::new(vec![1.0, 1.0, 1.0, 1.0], vec![4]);
     let input = Tensor::new(vec![2.0, 4.0, 6.0, 8.0], vec![1, 4]);
-    let output = ln.forward(&input);
+    let (output, _) = ln.forward(&input);
     let data = output.data();
     // same normalization as before: [-1.3416, -0.4472, 0.4472, 1.3416]
     // then: gamma * norm + beta = 2 * norm + 1
