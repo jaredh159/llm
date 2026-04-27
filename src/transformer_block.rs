@@ -1,7 +1,23 @@
-use crate::attention::MultiHeadAttention;
-use crate::ffn::FeedForward;
-use crate::layer_norm::LayerNorm;
+use crate::attention::{MultiHeadAttention, MultiHeadAttentionCache};
+use crate::ffn::{FeedForward, FfnCache};
+use crate::layer_norm::{LayerNorm, LayerNormCache};
 use crate::tensor::Tensor;
+
+/// Activations stashed by `TransformerBlock::forward` for `backward`.
+///
+/// Pure composition: the block has no leaf intermediates of its own —
+/// every intermediate already lives inside one of the four sub-component
+/// caches (norm1, self_attn, norm2, ff). This struct just bundles them
+/// so backward can skip the recompute-the-whole-forward block at the top
+/// of `TransformerBlock::backward`.
+pub struct TransformerBlockCache {
+  ff: FfnCache,
+  self_attn: MultiHeadAttentionCache,
+  norm1: LayerNormCache,
+  norm2: LayerNormCache,
+  norm1_out: Tensor,
+  norm2_out: Tensor,
+}
 
 pub struct TransformerBlock {
   pub ff: FeedForward,
@@ -68,23 +84,23 @@ impl TransformerBlock {
   /// gradient splits into two copies — one going through the sub-layer
   /// path, and one going through the skip path.
   ///
-  pub fn backward(&self, input: &Tensor, d_output: &Tensor) -> TransformerBlockGrads {
-    // 0. recompute forward, could be cached for perf
-    let norm1_out = self.norm1.forward(&input);
-    let attn_out = self.self_attn.forward(&norm1_out);
-    let x1 = input.add(&attn_out);
-    let norm2_out = self.norm2.forward(&x1);
-    let ff_out = self.ff.forward(&norm2_out);
-
+  pub fn backward(
+    &self,
+    input: &Tensor,
+    d_output: &Tensor,
+    cache: &TransformerBlockCache,
+  ) -> TransformerBlockGrads {
     //  1. Undo residual 2: `add_backward(d_output)` → `d_x1` (skip path)
     //    and `d_ff_out` (sub-layer path). Both equal `d_output`.
     let (d_x1, d_ff_out) = Tensor::add_backward(d_output);
 
     // 2. Undo FFN: `ff.backward(norm2_out, d_ff_out)`
-    let (d_norm2_out, d_ff_w1, d_ff_b1, d_ff_w2, d_ff_b2) = self.ff.backward(&norm2_out, &d_ff_out);
+    let (d_norm2_out, d_ff_w1, d_ff_b1, d_ff_w2, d_ff_b2) =
+      self.ff.backward(&cache.norm2_out, &d_ff_out, &cache.ff);
 
     // 3. Undo norm2: `norm2.backward(x1, d_norm2_out)`
-    let (d_x1_from_norm2, d_norm2_gamma, d_norm2_beta) = self.norm2.backward(&x1, &d_norm2_out);
+    let (d_x1_from_norm2, d_norm2_gamma, d_norm2_beta) =
+      self.norm2.backward(&input, &d_norm2_out, &cache.norm2);
 
     // 4. **Sum** the two contributions to `d_x1`: skip path + norm2 path.
     let d_x1_total = d_x1.add(&d_x1_from_norm2);
@@ -95,11 +111,13 @@ impl TransformerBlock {
 
     // 6. Undo attention: `self_attn.backward(norm1_out, d_attn_out)`
     let (d_norm1_out, d_w_q, d_w_k, d_w_v, d_w_o) =
-      self.self_attn.backward(&norm1_out, &d_attn_out);
+      self
+        .self_attn
+        .backward(&cache.norm1_out, &d_attn_out, &cache.self_attn);
 
     // 7. Undo norm1: `norm1.backward(input, d_norm1_out)`
     let (d_input_from_norm1, d_norm1_gamma, d_norm1_beta) =
-      self.norm1.backward(input, &d_norm1_out);
+      self.norm1.backward(input, &d_norm1_out, &cache.norm1);
 
     // 8. **Sum** the two contributions to `d_input`: skip path + norm1 path.
     let d_input = d_input.add(&d_input_from_norm1);
@@ -122,27 +140,39 @@ impl TransformerBlock {
   }
 
   /// Forward pass through the transformer block.
-  /// Input shape: [seq_len, d_model]. Returns same shape.
+  /// Input shape: [seq_len, d_model]. Returns the output tensor (same shape)
+  /// and a `TransformerBlockCache` bundling the four sub-component caches —
+  /// see the cache's docs for what to stash.
   ///
   /// Pre-norm architecture (GPT-2 style):
   ///   x = x + attention(layer_norm_1(x))
   ///   x = x + ffn(layer_norm_2(x))
-  pub fn forward(&self, input: &Tensor) -> Tensor {
+  pub fn forward(&self, input: &Tensor) -> (Tensor, TransformerBlockCache) {
     // NB: in both layers adding x is "residual connection"
     // prevents gradients from vanishing or exploding in deep networks
     // a layer can learn to output zeros if it has nothing useful to contribute
     // thus making it a passthru of the input
 
     // sub-layer 1: multi-head self-attention
-    let norm1_out = self.norm1.forward(&input);
-    let attn_out = self.self_attn.forward(&norm1_out);
+    let (norm1_out, norm1_cache) = self.norm1.forward(&input);
+    let (attn_out, attn_cache) = self.self_attn.forward(&norm1_out);
     let x1 = input.add(&attn_out);
 
     // sub-layer 2: feed forward
-    let norm2_out = self.norm2.forward(&x1);
-    let ff_out = self.ff.forward(&norm2_out);
+    let (norm2_out, norm2_cache) = self.norm2.forward(&x1);
+    let (ff_out, ffn_cache) = self.ff.forward(&norm2_out);
     let x2 = x1.add(&ff_out);
-    x2
+    (
+      x2,
+      TransformerBlockCache {
+        ff: ffn_cache,
+        norm1: norm1_cache,
+        norm2: norm2_cache,
+        self_attn: attn_cache,
+        norm1_out,
+        norm2_out,
+      },
+    )
   }
 }
 
@@ -194,12 +224,13 @@ mod tests {
       vec![3, 2],
     );
 
-    let grads = block.backward(&input, &d_output);
+    let (_, cache) = block.forward(&input);
+    let grads = block.backward(&input, &d_output, &cache);
 
     let d_output_ref = &d_output;
     let block_ref = &block;
     let loss_fn = |x: &Tensor| -> f32 {
-      let y = block_ref.forward(x);
+      let (y, _) = block_ref.forward(x);
       y.data()
         .iter()
         .zip(d_output_ref.data())
@@ -219,13 +250,142 @@ mod tests {
     }
   }
 
+  /// Drives `TransformerBlock` activation caching. The block has no leaf
+  /// intermediates of its own — every forward intermediate already lives
+  /// inside one of the four sub-component caches. So `TransformerBlockCache`
+  /// is pure composition: bundle the four sub-caches.
+  ///
+  /// This test is intentionally light: it just verifies `forward` returns
+  /// a cache without panicking (i.e. the `todo!()` is gone and the four
+  /// sub-caches got wired into the new struct). The existing
+  /// `transformer_block_backward_d_input_matches_numerical_gradient` test
+  /// exercises threading that cache through to backward — once the swap
+  /// in inc 2 lands, that test continues to pass with the recompute deleted.
+  ///
+  /// Field names in `TransformerBlockCache` are your choice — the docstring
+  /// hint says "one per sub-component."
+  #[test]
+  fn block_forward_returns_cache() {
+    let block = fixture_block();
+    let input = Tensor::new(
+      vec![
+        0.5, -1.0, //
+        -0.3, 0.7, //
+        1.1, 0.2,
+      ],
+      vec![3, 2],
+    );
+    let (_output, _cache) = block.forward(&input);
+  }
+
+  /// Drives the second half of `TransformerBlock` caching: `backward`
+  /// should read from `cache` instead of recomputing the four sub-component
+  /// forwards at the top.
+  ///
+  /// The "bogus input + real cache" trick. After the swap, what's
+  /// input-independent in backward?
+  ///
+  /// - `d_input`: sum of two paths, both flowing from `d_output` through
+  ///   cache-backed sub-backwards. Always input-free → MATCHES.
+  /// - `d_w_q` (and d_w_k, d_w_v, d_w_o): MHA backward computes
+  ///   `d_w_* = norm1_out^T @ d_*`. Input-free **iff `norm1_out` comes
+  ///   from cache** (option 1 in the design heads-up). If you recompute
+  ///   `norm1_out` from `input`, this DIFFERS.
+  /// - `d_ff_w1` (and d_ff_w2, etc.): FFN backward computes
+  ///   `d_ff_w1 = norm2_out^T @ d_pre_act`. Same story — input-free iff
+  ///   `norm2_out` comes from cache.
+  ///
+  /// Before the swap (current recompute): all of the above flow through
+  /// the recomputed forward starting from bogus input → all differ.
+  /// After the swap with cached `norm1_out` + `norm2_out`: all match.
+  #[test]
+  fn block_backward_reads_cache_not_recomputed_inputs() {
+    let block = fixture_block();
+    let real_input = Tensor::new(
+      vec![
+        0.5, -1.0, //
+        -0.3, 0.7, //
+        1.1, 0.2,
+      ],
+      vec![3, 2],
+    );
+    // Same shape, dramatically different values.
+    let bogus_input = Tensor::new(
+      vec![
+        9.0, -9.0, //
+        -9.0, 9.0, //
+        9.0, 9.0,
+      ],
+      vec![3, 2],
+    );
+    let d_output = Tensor::new(
+      vec![
+        1.0, -2.0, //
+        0.3, 1.2, //
+        -0.4, 0.6,
+      ],
+      vec![3, 2],
+    );
+
+    let (_, cache) = block.forward(&real_input);
+
+    // Reference: real input + real cache.
+    let ref_grads = block.backward(&real_input, &d_output, &cache);
+
+    // Mismatched: bogus input + real cache.
+    let actual_grads = block.backward(&bogus_input, &d_output, &cache);
+
+    // d_input flows from d_output through cache-backed paths only.
+    assert_eq!(actual_grads.d_input.shape(), ref_grads.d_input.shape());
+    for (i, (a, e)) in actual_grads
+      .d_input
+      .data()
+      .iter()
+      .zip(ref_grads.d_input.data())
+      .enumerate()
+    {
+      assert!(
+        (a - e).abs() < 1e-4,
+        "d_input[{i}]: actual={a}, expected={e} — backward must read cache"
+      );
+    }
+
+    // d_w_q depends on norm1_out — must come from cache, not recompute.
+    for (i, (a, e)) in actual_grads
+      .d_w_q
+      .data()
+      .iter()
+      .zip(ref_grads.d_w_q.data())
+      .enumerate()
+    {
+      assert!(
+        (a - e).abs() < 1e-4,
+        "d_w_q[{i}]: actual={a}, expected={e} — norm1_out must come from cache, not recomputed forward"
+      );
+    }
+
+    // d_ff_w1 depends on norm2_out — must come from cache, not recompute.
+    for (i, (a, e)) in actual_grads
+      .d_ff_w1
+      .data()
+      .iter()
+      .zip(ref_grads.d_ff_w1.data())
+      .enumerate()
+    {
+      assert!(
+        (a - e).abs() < 1e-4,
+        "d_ff_w1[{i}]: actual={a}, expected={e} — norm2_out must come from cache, not recomputed forward"
+      );
+    }
+  }
+
   #[test]
   fn transformer_block_new_creates_valid_block() {
     // d_model=8, 2 heads, d_ff=32
     let block = TransformerBlock::new(8, 2, 32);
     // Forward pass with zeros should work and return correct shape.
     let input = Tensor::zeros(vec![3, 8]); // 3 tokens, d_model=8
-    let output = block.forward(&input);
+    let (output, _) = block.forward(&input);
     assert_eq!(output.shape(), &[3, 8]);
   }
 
@@ -238,7 +398,7 @@ mod tests {
     //   x + ffn(ln2(x))      = x + 0 = x
     let block = TransformerBlock::new(2, 1, 2);
     let input = Tensor::new(vec![3.0, 7.0], vec![1, 2]);
-    let output = block.forward(&input);
+    let (output, _) = block.forward(&input);
     assert_eq!(output.shape(), &[1, 2]);
     // If residual connections are wired correctly, input passes through.
     // If they're missing, we'd get zeros (or something else entirely).

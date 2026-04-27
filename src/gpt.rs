@@ -1,7 +1,29 @@
-use crate::embedding::Embedding;
-use crate::layer_norm::LayerNorm;
+use crate::embedding::{Embedding, EmbeddingCache};
+use crate::layer_norm::{LayerNorm, LayerNormCache};
 use crate::tensor::Tensor;
-use crate::transformer_block::{TransformerBlock, TransformerBlockGrads};
+use crate::transformer_block::{TransformerBlock, TransformerBlockCache, TransformerBlockGrads};
+
+/// Activations stashed by `Gpt::forward` for `Gpt::backward`.
+///
+/// The top-level cache: bundles every sub-component's cache plus the few
+/// "leaf" tensors the GPT backward reads directly (block inputs for each
+/// block's backward call, the post-final-norm `normalized` for the output
+/// projection's `matmul_backward`).
+///
+/// After this lands, `Gpt::backward` no longer needs the
+/// recompute-everything block at the top — every intermediate it reads
+/// comes from this struct.
+///
+/// Fields are your choice — the docstring above outlines what backward
+/// needs. You may or may not want to also stash `x_final` (input to
+/// final_norm); see chat for the design heads-up.
+pub struct GptCache {
+  tok_emb_cache: EmbeddingCache,
+  pos_emb_cache: EmbeddingCache,
+  block_caches: Vec<TransformerBlockCache>,
+  normalized: Tensor,
+  final_norm_cache: LayerNormCache,
+}
 
 pub struct Gpt {
   // token embeddings, positional embeddings,
@@ -119,32 +141,36 @@ impl Gpt {
   ///
   /// - `token_ids`: same IDs used in the forward pass.
   /// - `d_logits`:  upstream gradient, shape `[seq_len, vocab_size]`.
-  pub fn backward(&self, token_ids: &[usize], d_logits: &Tensor) -> GptGrads {
+  /// - `cache`:     the `GptCache` returned by the matching `forward` call.
+  pub fn backward(&self, token_ids: &[usize], d_logits: &Tensor, cache: &GptCache) -> GptGrads {
     // 0. Recompute forward intermediates. Each downstream backward needs
     //    its original input: final_norm needs `x_final` (the hidden state
     //    *after* the last transformer block), the output projection matmul
     //    needs `normalized`, and each block's backward needs that block's
     //    own input. Cache per-block inputs in a `Vec<Tensor>` during replay.
-    let seq_len = token_ids.len();
-    let d_model = self.output_proj.dim(0);
-    let token_embeddings = self.token_emb.forward(token_ids);
-    let positions: Vec<usize> = (0..seq_len).collect();
-    let positional_embeddings = self.pos_emb.forward(&positions);
-    let mut x = token_embeddings.add(&positional_embeddings);
-    let mut block_inputs = Vec::with_capacity(self.blocks.len());
-    for block in &self.blocks {
-      block_inputs.push(x.clone());
-      x = block.forward(&x);
-    }
-    let normalized = self.final_norm.forward(&x);
+    // let seq_len = token_ids.len();
+    // let d_model = self.output_proj.dim(0);
+    // let (token_embeddings, token_emb_cache) = self.token_emb.forward(token_ids);
+    let positions: Vec<usize> = (0..token_ids.len()).collect();
+    // let (positional_embeddings, pos_emb_cache) = self.pos_emb.forward(&positions);
+    // let mut x = token_embeddings.add(&positional_embeddings);
+    // let mut block_inputs = Vec::with_capacity(self.blocks.len());
+    // for block in &self.blocks {
+    //   block_inputs.push(x.clone());
+    //   let (out, _) = block.forward(&x);
+    //   x = out;
+    // }
+    // let (normalized, final_norm_cache) = self.final_norm.forward(&x);
 
     // 1. Undo output projection matmul:
     let (d_normalized, d_output_proj) =
-      Tensor::matmul_backward(&normalized, &self.output_proj, d_logits);
+      Tensor::matmul_backward(&cache.normalized, &self.output_proj, d_logits);
 
     // 2. Undo final_norm:
     let (mut d_x, d_final_norm_gamma, d_final_norm_beta) =
-      self.final_norm.backward(&x, &d_normalized);
+      self
+        .final_norm
+        .backward(&cache.normalized, &d_normalized, &cache.final_norm_cache);
 
     // 3. Undo transformer blocks in *reverse* order. For each block i from
     //    num_layers-1 down to 0:
@@ -154,7 +180,7 @@ impl Gpt {
     //    sum at the top of the model.
     let mut block_grads = Vec::with_capacity(self.blocks.len());
     for (i, block) in self.blocks.iter().enumerate().rev() {
-      let block_grad = block.backward(&block_inputs[i], &d_x);
+      let block_grad = block.backward(&cache.normalized, &d_x, &cache.block_caches[i]);
       d_x = block_grad.d_input.clone();
       block_grads.push(block_grad);
     }
@@ -165,8 +191,12 @@ impl Gpt {
     let (d_tok_out, d_pos_out) = Tensor::add_backward(&d_x);
 
     // 5. Accumulate into embedding tables:
-    let d_token_emb_weight = self.token_emb.backward(token_ids, &d_tok_out);
-    let d_pos_emb_weight = self.pos_emb.backward(&positions, &d_pos_out);
+    let d_token_emb_weight = self
+      .token_emb
+      .backward(token_ids, &d_tok_out, &cache.tok_emb_cache);
+    let d_pos_emb_weight = self
+      .pos_emb
+      .backward(&positions, &d_pos_out, &cache.pos_emb_cache);
 
     // 6. Assemble and return GptGrads with every gradient populated.
     GptGrads {
@@ -181,17 +211,20 @@ impl Gpt {
 
   /// Forward pass through the full GPT model.
   ///
-  /// Takes a slice of token IDs, returns logits of shape [seq_len, vocab_size].
-  pub fn forward(&self, token_ids: &[usize]) -> Tensor {
+  /// Takes a slice of token IDs, returns logits of shape [seq_len, vocab_size]
+  /// **and** a `GptCache` bundling every intermediate `Gpt::backward` will
+  /// read. The recompute block at the top of `backward` (~10% of step time)
+  /// goes away once you swap backward to read this cache instead.
+  pub fn forward(&self, token_ids: &[usize]) -> (Tensor, GptCache) {
     let seq_len = token_ids.len();
     let d_model = self.output_proj.dim(0);
 
     // 1. Look up token embeddings → [seq_len, d_model]
-    let token_embeddings = self.token_emb.forward(token_ids);
+    let (token_embeddings, tok_emb_cache) = self.token_emb.forward(token_ids);
 
     // 2. Look up positional embeddings for positions 0..seq_len → [seq_len, d_model]
     let positions: Vec<usize> = (0..seq_len).collect();
-    let positional_embeddings = self.pos_emb.forward(&positions);
+    let (positional_embeddings, pos_emb_cache) = self.pos_emb.forward(&positions);
 
     // 3. Add them together → [seq_len, d_model]
     let mut x = token_embeddings.add(&positional_embeddings);
@@ -200,15 +233,18 @@ impl Gpt {
     // all the layers of the model, before being projected into logits
 
     //  4. Pass through each transformer block in sequence
+    let mut block_caches = Vec::with_capacity(self.blocks.len());
     for block in &self.blocks {
-      x = block.forward(&x);
+      let (out, cache) = block.forward(&x);
+      block_caches.push(cache);
+      x = out;
     }
 
     // in this GPT-2 style architecture, normalization is run at the
     // beginning of each block, so we need one more cleanup norm pass
     // after all are done, so that the logits aren't too sensitive to
     // the raw magnitudes coming out of the final layer
-    let normalized = self.final_norm.forward(&x);
+    let (normalized, final_norm_cache) = self.final_norm.forward(&x);
 
     // "logits" are raw, un-normalized (by softmax) scores that come
     // out of the model's final layer. it actually returns "predictions",
@@ -216,7 +252,16 @@ impl Gpt {
     // the model predicts everything simultaneously. during inference,
     // all the rows except the last one (the new, generated token) are discarded
     let logits = normalized.matmul(&self.output_proj);
-    logits
+    (
+      logits,
+      GptCache {
+        tok_emb_cache,
+        pos_emb_cache,
+        block_caches,
+        normalized,
+        final_norm_cache,
+      },
+    )
   }
 }
 
@@ -296,6 +341,109 @@ mod tests {
     model
   }
 
+  /// Drives `Gpt` activation caching, inc 1: `forward` returns a
+  /// `GptCache` alongside logits. Pure smoke test — once the cache
+  /// is populated and forward returns it, this test passes.
+  ///
+  /// The big-payoff test (`gpt_backward_e2e_gradient_check`) validates
+  /// correctness of the *whole* model end-to-end; once inc 2 swaps
+  /// `backward` to read the cache, that capstone test continues to pass
+  /// with the recompute deleted.
+  #[test]
+  fn gpt_forward_returns_cache() {
+    let model = fixture_gpt_zero_layers();
+    let token_ids = [1usize, 0];
+    let (_logits, _cache) = model.forward(&token_ids);
+  }
+
+  /// Drives `Gpt` activation caching, inc 2: `backward` reads from
+  /// `cache` instead of recomputing the forward at the top.
+  ///
+  /// Bogus-token-ids trick. Cache is built from `real_token_ids`. We
+  /// then call backward with `bogus_token_ids` (same length, different
+  /// values) and the *real* cache. After the swap, anything cache-driven
+  /// matches; anything still flowing through a recomputed forward differs.
+  ///
+  /// What's cache-driven (must match):
+  /// - `d_output_proj`: matmul_backward reads `cache.normalized` and the
+  ///   `d_logits` arg. Neither depends on token_ids.
+  /// - `d_final_norm_gamma`, `d_final_norm_beta`: LN backward is fully
+  ///   cache-driven.
+  /// - `block_grads[i].*`: every block's backward reads its block_cache
+  ///   (which has `norm1_out`, `norm2_out`, the MHA & FFN sub-caches);
+  ///   the `input` arg passed in is dead-input downstream.
+  /// - `d_pos_emb_weight`: positions = 0..seq_len, same in both calls.
+  ///   The d_x at embedding level is cache-driven.
+  ///
+  /// What still depends on token_ids (must NOT be asserted to match):
+  /// - `d_token_emb_weight`: scatters d_tok_out into rows indexed by
+  ///   `token_ids` (the arg, not the cache). Bogus ids → different rows.
+  ///
+  /// Before the swap (current recompute): every gradient flows from a
+  /// forward starting from `token_ids`, so all of the above DIFFER.
+  /// After the swap with `cache.normalized` populated: all listed above
+  /// match.
+  #[test]
+  fn gpt_backward_reads_cache_not_recomputed_inputs() {
+    let model = fixture_gpt_one_layer();
+    let real_token_ids = [1usize, 0];
+    let bogus_token_ids = [2usize, 2];
+    let d_logits = Tensor::new(
+      vec![
+        0.5, -1.0, 0.3, //
+        -0.2, 0.8, 0.1,
+      ],
+      vec![2, 3],
+    );
+
+    let (_, cache) = model.forward(&real_token_ids);
+
+    let ref_grads = model.backward(&real_token_ids, &d_logits, &cache);
+    let actual_grads = model.backward(&bogus_token_ids, &d_logits, &cache);
+
+    let assert_match = |name: &str, a: &Tensor, e: &Tensor| {
+      assert_eq!(a.shape(), e.shape(), "{name} shape mismatch");
+      for (i, (a, e)) in a.data().iter().zip(e.data()).enumerate() {
+        assert!(
+          (a - e).abs() < 1e-4,
+          "{name}[{i}]: actual={a}, expected={e} — backward must read cache"
+        );
+      }
+    };
+
+    assert_match(
+      "d_output_proj",
+      &actual_grads.d_output_proj,
+      &ref_grads.d_output_proj,
+    );
+    assert_match(
+      "d_final_norm_gamma",
+      &actual_grads.d_final_norm_gamma,
+      &ref_grads.d_final_norm_gamma,
+    );
+    assert_match(
+      "d_final_norm_beta",
+      &actual_grads.d_final_norm_beta,
+      &ref_grads.d_final_norm_beta,
+    );
+    assert_match(
+      "d_pos_emb_weight",
+      &actual_grads.d_pos_emb_weight,
+      &ref_grads.d_pos_emb_weight,
+    );
+    // Sample one block-internal grad — the rest go through identical paths.
+    assert_match(
+      "block_grads[0].d_w_q",
+      &actual_grads.block_grads[0].d_w_q,
+      &ref_grads.block_grads[0].d_w_q,
+    );
+    assert_match(
+      "block_grads[0].d_ff_w1",
+      &actual_grads.block_grads[0].d_ff_w1,
+      &ref_grads.block_grads[0].d_ff_w1,
+    );
+  }
+
   #[test]
   fn gpt_backward_d_output_proj_matches_numerical_gradient() {
     let model = fixture_gpt_zero_layers();
@@ -310,7 +458,8 @@ mod tests {
       vec![2, 3],
     );
 
-    let grads = model.backward(&token_ids, &d_logits);
+    let (_, cache) = model.forward(&token_ids);
+    let grads = model.backward(&token_ids, &d_logits, &cache);
 
     // Pass-through loss: sum(logits * d_logits). Its gradient w.r.t. logits
     // is exactly `d_logits` — so differentiating this scalar w.r.t. any
@@ -321,7 +470,7 @@ mod tests {
     let loss_fn = |w: &Tensor| -> f32 {
       let mut probe = fixture_gpt_zero_layers();
       probe.output_proj = w.clone();
-      let logits = probe.forward(token_ids_ref);
+      let (logits, cache) = probe.forward(token_ids_ref);
       logits
         .data()
         .iter()
@@ -354,14 +503,15 @@ mod tests {
       vec![2, 3],
     );
 
-    let grads = model.backward(&token_ids, &d_logits);
+    let (_, cache) = model.forward(&token_ids);
+    let grads = model.backward(&token_ids, &d_logits, &cache);
 
     let d_logits_ref = &d_logits;
     let token_ids_ref = &token_ids;
     let loss_fn = |g: &Tensor| -> f32 {
       let mut probe = fixture_gpt_zero_layers();
       probe.final_norm.gamma = g.clone();
-      let logits = probe.forward(token_ids_ref);
+      let (logits, cache) = probe.forward(token_ids_ref);
       logits
         .data()
         .iter()
@@ -394,14 +544,15 @@ mod tests {
       vec![2, 3],
     );
 
-    let grads = model.backward(&token_ids, &d_logits);
+    let (_, cache) = model.forward(&token_ids);
+    let grads = model.backward(&token_ids, &d_logits, &cache);
 
     let d_logits_ref = &d_logits;
     let token_ids_ref = &token_ids;
     let loss_fn = |b: &Tensor| -> f32 {
       let mut probe = fixture_gpt_zero_layers();
       probe.final_norm.beta = b.clone();
-      let logits = probe.forward(token_ids_ref);
+      let (logits, cache) = probe.forward(token_ids_ref);
       logits
         .data()
         .iter()
@@ -434,7 +585,8 @@ mod tests {
       vec![2, 3],
     );
 
-    let grads = model.backward(&token_ids, &d_logits);
+    let (_, cache) = model.forward(&token_ids);
+    let grads = model.backward(&token_ids, &d_logits, &cache);
 
     let d_logits_ref = &d_logits;
     let token_ids_ref = &token_ids;
@@ -445,7 +597,7 @@ mod tests {
         let row = w.row(row_idx);
         probe.token_emb.set_weight(row_idx, row.data());
       }
-      let logits = probe.forward(token_ids_ref);
+      let (logits, cache) = probe.forward(token_ids_ref);
       logits
         .data()
         .iter()
@@ -478,7 +630,8 @@ mod tests {
       vec![2, 3],
     );
 
-    let grads = model.backward(&token_ids, &d_logits);
+    let (_, cache) = model.forward(&token_ids);
+    let grads = model.backward(&token_ids, &d_logits, &cache);
 
     let d_logits_ref = &d_logits;
     let token_ids_ref = &token_ids;
@@ -488,7 +641,7 @@ mod tests {
         let row = w.row(row_idx);
         probe.pos_emb.set_weight(row_idx, row.data());
       }
-      let logits = probe.forward(token_ids_ref);
+      let (logits, cache) = probe.forward(token_ids_ref);
       logits
         .data()
         .iter()
@@ -560,7 +713,8 @@ mod tests {
       vec![2, 3],
     );
 
-    let grads = model.backward(&token_ids, &d_logits);
+    let (_, cache) = model.forward(&token_ids);
+    let grads = model.backward(&token_ids, &d_logits, &cache);
 
     let d_logits_ref = &d_logits;
     let token_ids_ref = &token_ids;
@@ -570,7 +724,7 @@ mod tests {
         let row = w.row(row_idx);
         probe.token_emb.set_weight(row_idx, row.data());
       }
-      let logits = probe.forward(token_ids_ref);
+      let (logits, cache) = probe.forward(token_ids_ref);
       logits
         .data()
         .iter()
@@ -658,9 +812,10 @@ mod tests {
     let token_ids = [2usize, 0, 3, 1];
     let targets = [1usize, 2, 0, 4];
 
-    let logits = model.forward(&token_ids);
+    let (logits, cache) = model.forward(&token_ids);
     let d_logits = cross_entropy_backward(&logits, &targets);
-    let grads = model.backward(&token_ids, &d_logits);
+    let (_, cache) = model.forward(&token_ids);
+    let grads = model.backward(&token_ids, &d_logits, &cache);
 
     let tol = 5e-3_f32;
 
@@ -686,7 +841,7 @@ mod tests {
       let loss_fn = |w: &Tensor| -> f32 {
         let mut probe = fixture_gpt_d4();
         probe.output_proj = w.clone();
-        cross_entropy(&probe.forward(&token_ids), &targets)
+        cross_entropy(&probe.forward(&token_ids).0, &targets)
       };
       let numerical = numerical_gradient(&model.output_proj, loss_fn);
       compare("d_output_proj", &grads.d_output_proj, &numerical);
@@ -695,7 +850,7 @@ mod tests {
       let loss_fn = |w: &Tensor| -> f32 {
         let mut probe = fixture_gpt_d4();
         probe.final_norm.gamma = w.clone();
-        cross_entropy(&probe.forward(&token_ids), &targets)
+        cross_entropy(&probe.forward(&token_ids).0, &targets)
       };
       let numerical = numerical_gradient(&model.final_norm.gamma, loss_fn);
       compare("d_final_norm_gamma", &grads.d_final_norm_gamma, &numerical);
@@ -704,7 +859,7 @@ mod tests {
       let loss_fn = |w: &Tensor| -> f32 {
         let mut probe = fixture_gpt_d4();
         probe.final_norm.beta = w.clone();
-        cross_entropy(&probe.forward(&token_ids), &targets)
+        cross_entropy(&probe.forward(&token_ids).0, &targets)
       };
       let numerical = numerical_gradient(&model.final_norm.beta, loss_fn);
       compare("d_final_norm_beta", &grads.d_final_norm_beta, &numerical);
@@ -715,7 +870,7 @@ mod tests {
         for row_idx in 0..w.dim(0) {
           probe.token_emb.set_weight(row_idx, w.row(row_idx).data());
         }
-        cross_entropy(&probe.forward(&token_ids), &targets)
+        cross_entropy(&probe.forward(&token_ids).0, &targets)
       };
       let numerical = numerical_gradient(model.token_emb.weight(), loss_fn);
       compare("d_token_emb_weight", &grads.d_token_emb_weight, &numerical);
@@ -726,7 +881,7 @@ mod tests {
         for row_idx in 0..w.dim(0) {
           probe.pos_emb.set_weight(row_idx, w.row(row_idx).data());
         }
-        cross_entropy(&probe.forward(&token_ids), &targets)
+        cross_entropy(&probe.forward(&token_ids).0, &targets)
       };
       let numerical = numerical_gradient(model.pos_emb.weight(), loss_fn);
       compare("d_pos_emb_weight", &grads.d_pos_emb_weight, &numerical);
@@ -741,7 +896,7 @@ mod tests {
         let loss_fn = |w: &Tensor| -> f32 {
           let mut probe = fixture_gpt_d4();
           probe.blocks[i].norm1.gamma = w.clone();
-          cross_entropy(&probe.forward(&token_ids), &targets)
+          cross_entropy(&probe.forward(&token_ids).0, &targets)
         };
         let numerical = numerical_gradient(&block.norm1.gamma, loss_fn);
         compare(
@@ -754,7 +909,7 @@ mod tests {
         let loss_fn = |w: &Tensor| -> f32 {
           let mut probe = fixture_gpt_d4();
           probe.blocks[i].norm1.beta = w.clone();
-          cross_entropy(&probe.forward(&token_ids), &targets)
+          cross_entropy(&probe.forward(&token_ids).0, &targets)
         };
         let numerical = numerical_gradient(&block.norm1.beta, loss_fn);
         compare(
@@ -767,7 +922,7 @@ mod tests {
         let loss_fn = |w: &Tensor| -> f32 {
           let mut probe = fixture_gpt_d4();
           probe.blocks[i].self_attn.w_q = w.clone();
-          cross_entropy(&probe.forward(&token_ids), &targets)
+          cross_entropy(&probe.forward(&token_ids).0, &targets)
         };
         let numerical = numerical_gradient(&block.self_attn.w_q, loss_fn);
         compare(&format!("block[{i}].d_w_q"), &bg.d_w_q, &numerical);
@@ -776,7 +931,7 @@ mod tests {
         let loss_fn = |w: &Tensor| -> f32 {
           let mut probe = fixture_gpt_d4();
           probe.blocks[i].self_attn.w_k = w.clone();
-          cross_entropy(&probe.forward(&token_ids), &targets)
+          cross_entropy(&probe.forward(&token_ids).0, &targets)
         };
         let numerical = numerical_gradient(&block.self_attn.w_k, loss_fn);
         compare(&format!("block[{i}].d_w_k"), &bg.d_w_k, &numerical);
@@ -785,7 +940,7 @@ mod tests {
         let loss_fn = |w: &Tensor| -> f32 {
           let mut probe = fixture_gpt_d4();
           probe.blocks[i].self_attn.w_v = w.clone();
-          cross_entropy(&probe.forward(&token_ids), &targets)
+          cross_entropy(&probe.forward(&token_ids).0, &targets)
         };
         let numerical = numerical_gradient(&block.self_attn.w_v, loss_fn);
         compare(&format!("block[{i}].d_w_v"), &bg.d_w_v, &numerical);
@@ -794,7 +949,7 @@ mod tests {
         let loss_fn = |w: &Tensor| -> f32 {
           let mut probe = fixture_gpt_d4();
           probe.blocks[i].self_attn.w_o = w.clone();
-          cross_entropy(&probe.forward(&token_ids), &targets)
+          cross_entropy(&probe.forward(&token_ids).0, &targets)
         };
         let numerical = numerical_gradient(&block.self_attn.w_o, loss_fn);
         compare(&format!("block[{i}].d_w_o"), &bg.d_w_o, &numerical);
@@ -803,7 +958,7 @@ mod tests {
         let loss_fn = |w: &Tensor| -> f32 {
           let mut probe = fixture_gpt_d4();
           probe.blocks[i].norm2.gamma = w.clone();
-          cross_entropy(&probe.forward(&token_ids), &targets)
+          cross_entropy(&probe.forward(&token_ids).0, &targets)
         };
         let numerical = numerical_gradient(&block.norm2.gamma, loss_fn);
         compare(
@@ -816,7 +971,7 @@ mod tests {
         let loss_fn = |w: &Tensor| -> f32 {
           let mut probe = fixture_gpt_d4();
           probe.blocks[i].norm2.beta = w.clone();
-          cross_entropy(&probe.forward(&token_ids), &targets)
+          cross_entropy(&probe.forward(&token_ids).0, &targets)
         };
         let numerical = numerical_gradient(&block.norm2.beta, loss_fn);
         compare(
@@ -829,7 +984,7 @@ mod tests {
         let loss_fn = |w: &Tensor| -> f32 {
           let mut probe = fixture_gpt_d4();
           probe.blocks[i].ff.w1 = w.clone();
-          cross_entropy(&probe.forward(&token_ids), &targets)
+          cross_entropy(&probe.forward(&token_ids).0, &targets)
         };
         let numerical = numerical_gradient(&block.ff.w1, loss_fn);
         compare(&format!("block[{i}].d_ff_w1"), &bg.d_ff_w1, &numerical);
@@ -838,7 +993,7 @@ mod tests {
         let loss_fn = |w: &Tensor| -> f32 {
           let mut probe = fixture_gpt_d4();
           probe.blocks[i].ff.b1 = w.clone();
-          cross_entropy(&probe.forward(&token_ids), &targets)
+          cross_entropy(&probe.forward(&token_ids).0, &targets)
         };
         let numerical = numerical_gradient(&block.ff.b1, loss_fn);
         compare(&format!("block[{i}].d_ff_b1"), &bg.d_ff_b1, &numerical);
@@ -847,7 +1002,7 @@ mod tests {
         let loss_fn = |w: &Tensor| -> f32 {
           let mut probe = fixture_gpt_d4();
           probe.blocks[i].ff.w2 = w.clone();
-          cross_entropy(&probe.forward(&token_ids), &targets)
+          cross_entropy(&probe.forward(&token_ids).0, &targets)
         };
         let numerical = numerical_gradient(&block.ff.w2, loss_fn);
         compare(&format!("block[{i}].d_ff_w2"), &bg.d_ff_w2, &numerical);
@@ -856,7 +1011,7 @@ mod tests {
         let loss_fn = |w: &Tensor| -> f32 {
           let mut probe = fixture_gpt_d4();
           probe.blocks[i].ff.b2 = w.clone();
-          cross_entropy(&probe.forward(&token_ids), &targets)
+          cross_entropy(&probe.forward(&token_ids).0, &targets)
         };
         let numerical = numerical_gradient(&block.ff.b2, loss_fn);
         compare(&format!("block[{i}].d_ff_b2"), &bg.d_ff_b2, &numerical);
@@ -881,9 +1036,10 @@ mod tests {
     let token_ids = [2usize, 0, 3, 1];
     let targets = [1usize, 2, 0, 4];
 
-    let logits = model.forward(&token_ids);
+    let (logits, cache) = model.forward(&token_ids);
     let d_logits = cross_entropy_backward(&logits, &targets);
-    let grads = model.backward(&token_ids, &d_logits);
+    let (_, cache) = model.forward(&token_ids);
+    let grads = model.backward(&token_ids, &d_logits, &cache);
 
     // Snapshot one head param and one block-internal param.
     let old_output_proj = model.output_proj.clone();
@@ -935,14 +1091,15 @@ mod tests {
       vec![2, 3],
     );
 
-    let grads = model.backward(&token_ids, &d_logits);
+    let (_, cache) = model.forward(&token_ids);
+    let grads = model.backward(&token_ids, &d_logits, &cache);
 
     let d_logits_ref = &d_logits;
     let token_ids_ref = &token_ids;
     let loss_fn = |w: &Tensor| -> f32 {
       let mut probe = fixture_gpt_one_layer();
       probe.blocks[0].ff.w2 = w.clone();
-      let logits = probe.forward(token_ids_ref);
+      let (logits, cache) = probe.forward(token_ids_ref);
       logits
         .data()
         .iter()
@@ -1061,7 +1218,7 @@ mod tests {
   fn gpt_forward_produces_correct_output_shape() {
     // vocab=10, context=8, d_model=4, 1 head, d_ff=8, 2 layers
     let model = Gpt::new(10, 8, 4, 1, 8, 2);
-    let logits = model.forward(&[3, 1, 7]);
+    let (logits, cache) = model.forward(&[3, 1, 7]);
     // 3 input tokens → logits for each position over the full vocabulary
     assert_eq!(logits.shape(), &[3, 10]);
   }
@@ -1090,7 +1247,7 @@ mod tests {
     //   [1.2, 0.2] → mean=0.7, std=0.5 → [1.0, -1.0]
     //
     // Output projection is zeros → logits are all zeros
-    let logits = model.forward(&[1, 0]);
+    let (logits, cache) = model.forward(&[1, 0]);
     assert_eq!(logits.shape(), &[2, 3]);
     for val in logits.data().iter() {
       assert!(val.abs() < 1e-5, "expected ~0, got {}", val);
@@ -1117,7 +1274,7 @@ mod tests {
     //        = [-0.5, 0.5]
     model.output_proj = Tensor::new(vec![1.0, 0.5, 0.5, 1.0], vec![2, 2]);
 
-    let logits = model.forward(&[0]);
+    let (logits, cache) = model.forward(&[0]);
     assert_eq!(logits.shape(), &[1, 2]);
     let data = logits.data();
     assert!((data[0] - -0.5).abs() < 1e-4, "got {}", data[0]);

@@ -39,10 +39,10 @@ pub fn sample_window(
 /// parameter. Returns the loss computed *before* this step's update —
 /// that's the number to track if you're watching the loss curve go down.
 pub fn train_step(model: &mut Gpt, inputs: &[usize], targets: &[usize], lr: f32) -> f32 {
-  let logits = model.forward(inputs);
+  let (logits, cache) = model.forward(inputs);
   let loss = cross_entropy(&logits, targets);
   let d_logits = cross_entropy_backward(&logits, targets);
-  let grads = model.backward(inputs, &d_logits);
+  let grads = model.backward(inputs, &d_logits, &cache);
   model.sgd_step(&grads, lr);
   loss
 }
@@ -64,10 +64,10 @@ pub fn train_step_adam(
   targets: &[usize],
   adam: &mut Adam,
 ) -> f32 {
-  let logits = model.forward(inputs);
+  let (logits, cache) = model.forward(inputs);
   let loss = cross_entropy(&logits, targets);
   let d_logits = cross_entropy_backward(&logits, targets);
-  let grads = model.backward(inputs, &d_logits);
+  let grads = model.backward(inputs, &d_logits, &cache);
   adam.step(model, &grads);
   loss
 }
@@ -100,7 +100,7 @@ mod tests {
     let tokens = [3, 1, 4, 1, 5, 2];
     let (inputs, targets) = make_training_pair(&tokens);
 
-    let logits = model.forward(&inputs);
+    let (logits, cache) = model.forward(&inputs);
     let loss = cross_entropy(&logits, &targets);
 
     let expected = (vocab_size as f32).ln();
@@ -219,7 +219,7 @@ mod tests {
 
     // Baseline loss on a fixed window before any training.
     let (probe_inputs, probe_targets) = sample_window(&tokens, 0, context_len);
-    let initial_loss = cross_entropy(&model.forward(&probe_inputs), &probe_targets);
+    let initial_loss = cross_entropy(&model.forward(&probe_inputs).0, &probe_targets);
 
     // Train for N steps, drawing a fresh random window each step.
     let lr = 0.05;
@@ -232,7 +232,7 @@ mod tests {
     }
 
     // Final loss on the same probe window.
-    let final_loss = cross_entropy(&model.forward(&probe_inputs), &probe_targets);
+    let final_loss = cross_entropy(&model.forward(&probe_inputs).0, &probe_targets);
 
     assert!(
       final_loss < initial_loss * 0.5,
@@ -274,7 +274,7 @@ mod tests {
     let tokens: Vec<usize> = (0..vocab).cycle().take(40).collect();
 
     let (probe_inputs, probe_targets) = sample_window(&tokens, 0, context_len);
-    let initial_loss = cross_entropy(&model.forward(&probe_inputs), &probe_targets);
+    let initial_loss = cross_entropy(&model.forward(&probe_inputs).0, &probe_targets);
 
     let lr = 1e-3;
     let mut adam = Adam::new(&model, lr);
@@ -286,7 +286,7 @@ mod tests {
       train_step_adam(&mut model, &inputs, &targets, &mut adam);
     }
 
-    let final_loss = cross_entropy(&model.forward(&probe_inputs), &probe_targets);
+    let final_loss = cross_entropy(&model.forward(&probe_inputs).0, &probe_targets);
     assert!(
       final_loss < initial_loss * 0.5,
       "expected substantial loss reduction, got {initial_loss} -> {final_loss}"

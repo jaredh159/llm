@@ -1,5 +1,41 @@
 use crate::tensor::Tensor;
 
+/// Activations stashed by `attention` for `attention_backward` to consume.
+///
+/// `attention_backward` currently recomputes scores → mask → softmax to
+/// rebuild the per-row attention weights, then feeds them to
+/// `softmax_backward`. That softmax pass is the only intermediate from
+/// the forward path that backward actually *needs* — `causal_mask_backward`
+/// takes no forward inputs, and `attention_scores_backward` only reads
+/// `q`/`k`, which the caller already has.
+///
+/// So the cache holds exactly one thing: the post-softmax weights.
+pub struct AttentionCache {
+  weights: Tensor,
+}
+
+/// Activations stashed by `MultiHeadAttention::forward` for `backward`.
+///
+/// MHA's backward currently recomputes everything its forward does:
+///   - the three full-width projections `q = input @ w_q`, `k = input @ w_k`,
+///     `v = input @ w_v`,
+///   - and the per-head `attention(h_q, h_k, h_v)` calls (each of which
+///     itself recomputes scores → mask → softmax via its own
+///     `AttentionCache` story).
+///
+/// Cache holds:
+///   - the three full-width projections (so backward skips the
+///     `input @ w_*` matmuls), and
+///   - one `AttentionCache` per head (composing the leaf-leaf cache from
+///     `attention()` so backward skips the per-head recompute too).
+pub struct MultiHeadAttentionCache {
+  q: Tensor,
+  k: Tensor,
+  v: Tensor,
+  head_caches: Vec<AttentionCache>,
+  out_concat: Tensor,
+}
+
 pub struct MultiHeadAttention {
   /// all *query* weights, 1 col per head
   pub w_q: Tensor,
@@ -29,13 +65,16 @@ impl MultiHeadAttention {
   }
 
   /// Run multi-head attention on input of shape [seq_len, d_model].
-  /// Returns [seq_len, d_model].
-  pub fn forward(&self, input: &Tensor) -> Tensor {
+  /// Returns the output `[seq_len, d_model]` and a `MultiHeadAttentionCache`
+  /// holding intermediates `backward` will consume — see the cache's
+  /// docs for what to stash.
+  pub fn forward(&self, input: &Tensor) -> (Tensor, MultiHeadAttentionCache) {
     // 1. Project input into Q, K, V (matmul with weight matrices)
     let q = input.matmul(&self.w_q);
     let k = input.matmul(&self.w_k);
     let v = input.matmul(&self.w_v);
     let mut outputs = Vec::with_capacity(self.num_heads);
+    let mut head_caches = Vec::with_capacity(self.num_heads);
     // 2. Split each into per-head chunks (slice_cols)
     let d_k = self.w_q.dim(0) / self.num_heads;
     for head_idx in 0..self.num_heads {
@@ -45,45 +84,40 @@ impl MultiHeadAttention {
       let h_k = k.slice_cols(start, end);
       let h_v = v.slice_cols(start, end);
       // 3. Run single-head attention on each head
-      let h_out = attention(&h_q, &h_k, &h_v);
+      let (h_out, h_cache) = attention(&h_q, &h_k, &h_v);
       outputs.push(h_out);
+      head_caches.push(h_cache);
     }
     // 4. Concatenate the head outputs
-    let out = Tensor::concat_cols(&outputs);
+    let out_concat = Tensor::concat_cols(&outputs);
     // 5. Multiply by W_O
-    out.matmul(&self.w_o)
+    let output = out_concat.matmul(&self.w_o);
+    (
+      output,
+      MultiHeadAttentionCache { k, q, v, head_caches, out_concat },
+    )
   }
 
   /// Gradient of `MultiHeadAttention::forward` with respect to its inputs
   /// and parameters.
+  ///
+  /// `_cache` is the `MultiHeadAttentionCache` returned by the matching
+  /// `forward` — threaded through here for the signature but **not yet
+  /// read** (the recompute below still wins). The next increment swaps the
+  /// recompute for the cache and renames this to `cache`.
   ///
   /// Returns `(d_input, d_w_q, d_w_k, d_w_v, d_w_o)`.
   pub fn backward(
     &self,
     input: &Tensor,
     d_output: &Tensor,
+    cache: &MultiHeadAttentionCache,
   ) -> (Tensor, Tensor, Tensor, Tensor, Tensor) {
-    // NB: replaying forward, in future, may cache...
-    let q = input.matmul(&self.w_q);
-    let k = input.matmul(&self.w_k);
-    let v = input.matmul(&self.w_v);
-    let mut outputs = Vec::with_capacity(self.num_heads);
-    let d_k = self.w_q.dim(0) / self.num_heads;
-    for head_idx in 0..self.num_heads {
-      let start = head_idx * d_k;
-      let end = start + d_k;
-      let h_q = q.slice_cols(start, end);
-      let h_k = k.slice_cols(start, end);
-      let h_v = v.slice_cols(start, end);
-      let h_out = attention(&h_q, &h_k, &h_v);
-      outputs.push(h_out);
-    }
-    let concat = Tensor::concat_cols(&outputs);
-
     // 1. Undo `concat @ W_o` with `matmul_backward` → `d_concat, d_w_o`.
-    let (d_concat, d_w_o) = Tensor::matmul_backward(&concat, &self.w_o, d_output);
+    let (d_concat, d_w_o) = Tensor::matmul_backward(&cache.out_concat, &self.w_o, d_output);
 
     // 2. Undo `concat_cols` with `concat_cols_backward` → `Vec<d_h_out>`.
+    let d_k = self.w_q.dim(0) / self.num_heads;
     let d_h_outs = Tensor::concat_cols_backward(&d_concat, &vec![d_k; self.num_heads]);
 
     // 3. Loop per head: `attention_backward(h_q, h_k, h_v, d_h_out)` →
@@ -95,10 +129,16 @@ impl MultiHeadAttention {
     for head_idx in 0..self.num_heads {
       let start = head_idx * d_k;
       let end = start + d_k;
-      let h_q = q.slice_cols(start, end);
-      let h_k = k.slice_cols(start, end);
-      let h_v = v.slice_cols(start, end);
-      let (d_h_q, d_h_k, d_h_v) = attention_backward(&h_q, &h_k, &h_v, &d_h_outs[head_idx]);
+      let h_q = cache.q.slice_cols(start, end);
+      let h_k = cache.k.slice_cols(start, end);
+      let h_v = cache.v.slice_cols(start, end);
+      let (d_h_q, d_h_k, d_h_v) = attention_backward(
+        &h_q,
+        &h_k,
+        &h_v,
+        &d_h_outs[head_idx],
+        &cache.head_caches[head_idx],
+      );
       d_h_qs.push(d_h_q);
       d_h_ks.push(d_h_k);
       d_h_vs.push(d_h_v);
@@ -128,12 +168,14 @@ pub fn causal_mask(scores: &Tensor) -> Tensor {
 
 /// Single-head attention: softmax(Q × K^T / √d_k) × V
 /// Q: [seq_len, d_k], K: [seq_len, d_k], V: [seq_len, d_v]
-/// Returns [seq_len, d_v]
-pub fn attention(q: &Tensor, k: &Tensor, v: &Tensor) -> Tensor {
+/// Returns the output `[seq_len, d_v]` and an `AttentionCache` holding the
+/// intermediate(s) `attention_backward` needs (see `AttentionCache` docs).
+pub fn attention(q: &Tensor, k: &Tensor, v: &Tensor) -> (Tensor, AttentionCache) {
   let scores = attention_scores(q, k);
   let masked = causal_mask(&scores);
   let weights = masked.softmax();
-  weights.matmul(v)
+  let output = weights.matmul(v);
+  (output, AttentionCache { weights })
 }
 
 /// Gradient of `attention` with respect to `q`, `k`, and `v`.
@@ -149,6 +191,10 @@ pub fn attention(q: &Tensor, k: &Tensor, v: &Tensor) -> Tensor {
 ///
 /// - `q`, `k`, `v`: forward inputs.
 /// - `d_output`:    upstream gradient `dL/dout`, shape `[seq_len, d_v]`.
+/// - `_cache`:      the `AttentionCache` returned by the matching `forward` —
+///   threaded through here for the signature but **not yet read** (the
+///   recompute below still wins). The next increment swaps the recompute
+///   for `cache.weights` and renames this to `cache`.
 ///
 /// Returns `(d_q, d_k, d_v)`.
 pub fn attention_backward(
@@ -156,15 +202,12 @@ pub fn attention_backward(
   k: &Tensor,
   v: &Tensor,
   d_output: &Tensor,
+  cache: &AttentionCache,
 ) -> (Tensor, Tensor, Tensor) {
-  // PERF: could cache weights from forward
-  let scores = attention_scores(q, k);
-  let masked = causal_mask(&scores);
-  let weights = masked.softmax();
   // 1. Undo `weights @ v` with `matmul_backward` → `(d_weights, d_v)`.
-  let (d_weights, d_v) = Tensor::matmul_backward(&weights, v, d_output);
+  let (d_weights, d_v) = Tensor::matmul_backward(&cache.weights, v, d_output);
   // 2. Undo `masked.softmax()` with `softmax_backward` → `d_masked`.
-  let d_masked = Tensor::softmax_backward(&weights, &d_weights);
+  let d_masked = Tensor::softmax_backward(&cache.weights, &d_weights);
   // 3. Undo `causal_mask(scores)` with `causal_mask_backward` → `d_scores`.
   let d_scores = causal_mask_backward(&d_masked);
   // 4. Undo `attention_scores(q, k)` with `attention_scores_backward` →
@@ -390,6 +433,149 @@ mod tests {
     mha
   }
 
+  /// First step of `MultiHeadAttention` activation caching. MHA::backward
+  /// currently recomputes everything its forward does — the three full-width
+  /// `input @ w_*` projections AND every per-head `attention()` call. We
+  /// want `forward` to stash both:
+  ///
+  ///   - the q, k, v projections (so backward skips the matmuls), and
+  ///   - one `AttentionCache` per head (composing the leaf-leaf cache).
+  ///
+  /// This test only checks that `forward` populates the cache. The next
+  /// test will swap `backward` to read from it.
+  ///
+  /// Reference q/k/v are recomputed inline (just `input @ w_*`) so the
+  /// assertion is independent of MHA's internal head-splitting logic.
+  #[test]
+  fn mha_forward_returns_cache_with_projections_and_head_caches() {
+    // 3 tokens, d_model=4, num_heads=2 (so per-head d_k=2).
+    let mha = fixture_mha();
+    let input = Tensor::new(
+      vec![
+        0.5, -1.0, 2.0, 0.3, //
+        -0.3, 0.7, 1.5, -0.9, //
+        1.1, 0.2, -0.4, 0.8,
+      ],
+      vec![3, 4],
+    );
+
+    let (_output, cache) = mha.forward(&input);
+
+    // Cache should hold the three full-width projections.
+    let expected_q = input.matmul(&mha.w_q);
+    let expected_k = input.matmul(&mha.w_k);
+    let expected_v = input.matmul(&mha.w_v);
+
+    assert_eq!(cache.q.shape(), &[3, 4]);
+    assert_eq!(cache.k.shape(), &[3, 4]);
+    assert_eq!(cache.v.shape(), &[3, 4]);
+    for (i, (a, e)) in cache.q.data().iter().zip(expected_q.data()).enumerate() {
+      assert!(
+        (a - e).abs() < 1e-5,
+        "cache.q[{i}]: actual={a}, expected={e}"
+      );
+    }
+    for (i, (a, e)) in cache.k.data().iter().zip(expected_k.data()).enumerate() {
+      assert!(
+        (a - e).abs() < 1e-5,
+        "cache.k[{i}]: actual={a}, expected={e}"
+      );
+    }
+    for (i, (a, e)) in cache.v.data().iter().zip(expected_v.data()).enumerate() {
+      assert!(
+        (a - e).abs() < 1e-5,
+        "cache.v[{i}]: actual={a}, expected={e}"
+      );
+    }
+
+    // And one AttentionCache per head — each holding [seq_len, seq_len] weights.
+    assert_eq!(cache.head_caches.len(), 2);
+    assert_eq!(cache.head_caches[0].weights.shape(), &[3, 3]);
+    assert_eq!(cache.head_caches[1].weights.shape(), &[3, 3]);
+  }
+
+  /// Drives the second half of MHA caching: `backward` should read from
+  /// `cache` instead of recomputing the three `input @ w_*` projections
+  /// and the per-head `attention()` calls.
+  ///
+  /// Same "bogus input + real cache" trick as before. After the swap,
+  /// some gradients become input-independent and some don't:
+  ///
+  /// - `d_w_q`, `d_w_k`, `d_w_v` still use `input` directly
+  ///   (`d_w_x = input^T @ d_x`) → these *will* differ with bogus input.
+  ///   Don't assert on them.
+  /// - `d_input` is the sum of `d_x @ w_x^T` for x in {q,k,v}. Each `d_x`
+  ///   is built from cache (after swap) → input-independent → MATCHES reference.
+  /// - `d_w_o = concat^T @ d_output`. After swap, `concat` is built from
+  ///   cached intermediates (either cached directly or recomputed from
+  ///   `cache.head_caches[i].weights @ cache.v.slice_cols(...)`), so it's
+  ///   input-independent → MATCHES reference.
+  ///
+  /// Before the swap: both `d_input` and `d_w_o` flow through the
+  /// recomputed projections from bogus input → both differ from reference.
+  #[test]
+  fn mha_backward_reads_cache_not_recomputed_inputs() {
+    let mha = fixture_mha();
+    let real_input = Tensor::new(
+      vec![
+        0.5, -1.0, 2.0, 0.3, //
+        -0.3, 0.7, 1.5, -0.9, //
+        1.1, 0.2, -0.4, 0.8,
+      ],
+      vec![3, 4],
+    );
+    // Same shape, dramatically different values — would yield very
+    // different projections / weights if backward recomputed from this.
+    let bogus_input = Tensor::new(
+      vec![
+        9.0, 9.0, 9.0, 9.0, //
+        -9.0, -9.0, -9.0, -9.0, //
+        9.0, -9.0, 9.0, -9.0,
+      ],
+      vec![3, 4],
+    );
+    let d_output = Tensor::new(
+      vec![
+        1.0, -2.0, 0.5, 0.3, //
+        0.3, 1.2, -0.8, 0.6, //
+        -0.4, 0.6, 0.9, -0.5,
+      ],
+      vec![3, 4],
+    );
+
+    // Cache built from real input.
+    let (_, cache) = mha.forward(&real_input);
+
+    // Reference: real input + real cache.
+    let (ref_d_input, _, _, _, ref_d_w_o) = mha.backward(&real_input, &d_output, &cache);
+
+    // Mismatched: bogus input + real cache.
+    let (actual_d_input, _, _, _, actual_d_w_o) = mha.backward(&bogus_input, &d_output, &cache);
+
+    // d_input flows through cache-derived d_q/d_k/d_v → independent of input.
+    assert_eq!(actual_d_input.shape(), ref_d_input.shape());
+    for (i, (a, e)) in actual_d_input
+      .data()
+      .iter()
+      .zip(ref_d_input.data())
+      .enumerate()
+    {
+      assert!(
+        (a - e).abs() < 1e-4,
+        "d_input[{i}]: actual={a}, expected={e} — backward must read cache, not recompute from input"
+      );
+    }
+
+    // d_w_o flows through cache-derived concat → independent of input.
+    assert_eq!(actual_d_w_o.shape(), ref_d_w_o.shape());
+    for (i, (a, e)) in actual_d_w_o.data().iter().zip(ref_d_w_o.data()).enumerate() {
+      assert!(
+        (a - e).abs() < 1e-4,
+        "d_w_o[{i}]: actual={a}, expected={e} — backward must read cache, not recompute from input"
+      );
+    }
+  }
+
   #[test]
   fn test_mha_backward_d_input_matches_numerical_gradient() {
     // 3 tokens, d_model=4, num_heads=2. Scalar loss = sum(d_output * forward(input)).
@@ -411,12 +597,13 @@ mod tests {
       vec![3, 4],
     );
 
-    let (d_input, _, _, _, _) = mha.backward(&input, &d_output);
+    let (_, cache) = mha.forward(&input);
+    let (d_input, _, _, _, _) = mha.backward(&input, &d_output, &cache);
 
     let d_output_ref = &d_output;
     let mha_ref = &mha;
     let loss_fn = |x: &Tensor| -> f32 {
-      let y = mha_ref.forward(x);
+      let (y, _) = mha_ref.forward(x);
       y.data()
         .iter()
         .zip(d_output_ref.data())
@@ -457,7 +644,8 @@ mod tests {
       vec![3, 4],
     );
 
-    let (_, d_w_q, _, _, _) = mha.backward(&input, &d_output);
+    let (_, cache) = mha.forward(&input);
+    let (_, d_w_q, _, _, _) = mha.backward(&input, &d_output, &cache);
 
     let input_ref = &input;
     let d_output_ref = &d_output;
@@ -468,7 +656,7 @@ mod tests {
       probe.w_k = mha_ref.w_k.clone();
       probe.w_v = mha_ref.w_v.clone();
       probe.w_o = mha_ref.w_o.clone();
-      let y = probe.forward(input_ref);
+      let (y, _) = probe.forward(input_ref);
       y.data()
         .iter()
         .zip(d_output_ref.data())
@@ -508,7 +696,8 @@ mod tests {
       vec![3, 4],
     );
 
-    let (_, _, d_w_k, _, _) = mha.backward(&input, &d_output);
+    let (_, cache) = mha.forward(&input);
+    let (_, _, d_w_k, _, _) = mha.backward(&input, &d_output, &cache);
 
     let input_ref = &input;
     let d_output_ref = &d_output;
@@ -519,7 +708,7 @@ mod tests {
       probe.w_k = w_k.clone();
       probe.w_v = mha_ref.w_v.clone();
       probe.w_o = mha_ref.w_o.clone();
-      let y = probe.forward(input_ref);
+      let (y, _) = probe.forward(input_ref);
       y.data()
         .iter()
         .zip(d_output_ref.data())
@@ -559,7 +748,8 @@ mod tests {
       vec![3, 4],
     );
 
-    let (_, _, _, d_w_v, _) = mha.backward(&input, &d_output);
+    let (_, cache) = mha.forward(&input);
+    let (_, _, _, d_w_v, _) = mha.backward(&input, &d_output, &cache);
 
     let input_ref = &input;
     let d_output_ref = &d_output;
@@ -570,7 +760,7 @@ mod tests {
       probe.w_k = mha_ref.w_k.clone();
       probe.w_v = w_v.clone();
       probe.w_o = mha_ref.w_o.clone();
-      let y = probe.forward(input_ref);
+      let (y, _) = probe.forward(input_ref);
       y.data()
         .iter()
         .zip(d_output_ref.data())
@@ -610,7 +800,8 @@ mod tests {
       vec![3, 4],
     );
 
-    let (_, _, _, _, d_w_o) = mha.backward(&input, &d_output);
+    let (_, cache) = mha.forward(&input);
+    let (_, _, _, _, d_w_o) = mha.backward(&input, &d_output, &cache);
 
     let input_ref = &input;
     let d_output_ref = &d_output;
@@ -621,7 +812,7 @@ mod tests {
       probe.w_k = mha_ref.w_k.clone();
       probe.w_v = mha_ref.w_v.clone();
       probe.w_o = w_o.clone();
-      let y = probe.forward(input_ref);
+      let (y, _) = probe.forward(input_ref);
       y.data()
         .iter()
         .zip(d_output_ref.data())
@@ -678,14 +869,15 @@ mod tests {
       vec![3, 4],
     );
 
-    let (d_q, d_k, d_v) = attention_backward(&q, &k, &v, &d_output);
+    let (_, cache) = attention(&q, &k, &v);
+    let (d_q, d_k, d_v) = attention_backward(&q, &k, &v, &d_output, &cache);
 
     let k_ref = &k;
     let v_ref = &v;
     let q_ref = &q;
     let d_output_ref = &d_output;
     let loss_q = |q_probe: &Tensor| -> f32 {
-      let y = attention(q_probe, k_ref, v_ref);
+      let (y, _) = attention(q_probe, k_ref, v_ref);
       y.data()
         .iter()
         .zip(d_output_ref.data())
@@ -693,7 +885,7 @@ mod tests {
         .sum()
     };
     let loss_k = |k_probe: &Tensor| -> f32 {
-      let y = attention(q_ref, k_probe, v_ref);
+      let (y, _) = attention(q_ref, k_probe, v_ref);
       y.data()
         .iter()
         .zip(d_output_ref.data())
@@ -701,7 +893,7 @@ mod tests {
         .sum()
     };
     let loss_v = |v_probe: &Tensor| -> f32 {
-      let y = attention(q_ref, k_ref, v_probe);
+      let (y, _) = attention(q_ref, k_ref, v_probe);
       y.data()
         .iter()
         .zip(d_output_ref.data())
@@ -739,6 +931,153 @@ mod tests {
         want
       );
     }
+  }
+
+  /// First step of attention activation caching. The standalone `attention()`
+  /// function recomputes scores → mask → softmax inside `attention_backward`
+  /// just to rebuild the per-row attention weights. We want `forward` to
+  /// stash those weights in an `AttentionCache` so `backward` can read them.
+  ///
+  /// This test only checks that `forward` populates the cache. The next
+  /// test will swap `attention_backward` to read from it.
+  ///
+  /// Setup picks Q = K with identical rows so causal-masked softmax has
+  /// easy-to-predict uniform-over-allowed-positions weights:
+  ///   row 0: [1.0, 0.0, 0.0]   (only attend to self)
+  ///   row 1: [0.5, 0.5, 0.0]   (uniform over positions 0, 1)
+  ///   row 2: [1/3, 1/3, 1/3]   (uniform over all 3)
+  ///
+  /// Drives the second half of `attention()` caching: `attention_backward`
+  /// should read `cache.weights` instead of recomputing scores → mask →
+  /// softmax internally.
+  ///
+  /// Trick: after the swap, `attention_backward` no longer uses `q` and `k`
+  /// to rebuild `weights` — they only appear inside
+  /// `attention_scores_backward` (the d_q / d_k path). So if we pass
+  /// **bogus q+k** but **real v + real cache**:
+  ///
+  /// - `d_v = matmul_backward(cache.weights, v, d_output)` is independent
+  ///   of q, k → **matches reference** (built from real q, k, v).
+  /// - `d_q`, `d_k` still depend on bogus q+k via `attention_scores_backward`
+  ///   → will differ. Don't assert on them.
+  ///
+  /// Before the swap, the recompute would build `weights` from bogus q+k
+  /// → wrong weights → wrong `d_v`. So `d_v` is the canary that proves the
+  /// recompute is gone and the cache is being read.
+  ///
+  /// (After the swap, the doc-comment paragraph about `_cache` being "not
+  /// yet read" is stale and should be deleted; rename `_cache` → `cache`.)
+  #[test]
+  fn attention_backward_reads_weights_from_cache_not_recomputed() {
+    let q = Tensor::new(
+      vec![
+        0.5, -1.0, 2.0, 0.3, //
+        -0.3, 0.7, 1.5, -0.9, //
+        1.1, 0.2, -0.4, 0.8,
+      ],
+      vec![3, 4],
+    );
+    let k = Tensor::new(
+      vec![
+        0.2, 0.8, -0.6, 1.0, //
+        -1.2, 0.4, 0.9, -0.5, //
+        0.7, -0.3, 0.1, 0.6,
+      ],
+      vec![3, 4],
+    );
+    let v = Tensor::new(
+      vec![
+        1.0, 0.5, -0.2, 0.8, //
+        -0.3, 0.7, 0.4, -0.1, //
+        0.6, -0.4, 1.1, 0.2,
+      ],
+      vec![3, 4],
+    );
+    let d_output = Tensor::new(
+      vec![
+        1.0, -2.0, 0.5, 0.3, //
+        0.3, 1.2, -0.8, 0.6, //
+        -0.4, 0.6, 0.9, -0.5,
+      ],
+      vec![3, 4],
+    );
+
+    // Real forward → cache built from real q/k/v.
+    let (_, cache) = attention(&q, &k, &v);
+
+    // Reference: backward called with everything real.
+    let (_, _, ref_d_v) = attention_backward(&q, &k, &v, &d_output, &cache);
+
+    // Mismatched: bogus q+k (same shapes, different values), real v + real cache.
+    let bogus_q = Tensor::new(
+      vec![
+        9.0, 9.0, 9.0, 9.0, //
+        9.0, 9.0, 9.0, 9.0, //
+        9.0, 9.0, 9.0, 9.0,
+      ],
+      vec![3, 4],
+    );
+    let bogus_k = Tensor::new(
+      vec![
+        -9.0, -9.0, -9.0, -9.0, //
+        -9.0, -9.0, -9.0, -9.0, //
+        -9.0, -9.0, -9.0, -9.0,
+      ],
+      vec![3, 4],
+    );
+    let (_, _, actual_d_v) = attention_backward(&bogus_q, &bogus_k, &v, &d_output, &cache);
+
+    // d_v depends only on cache.weights and v (both real), not on q or k.
+    // So bogus q+k must not affect it — which is only true if backward reads
+    // cache.weights instead of recomputing weights from q, k.
+    assert_eq!(actual_d_v.shape(), ref_d_v.shape());
+    for (i, (a, e)) in actual_d_v.data().iter().zip(ref_d_v.data()).enumerate() {
+      assert!(
+        (a - e).abs() < 1e-5,
+        "d_v[{i}]: actual={a}, expected={e} — backward must read cache.weights, not recompute"
+      );
+    }
+  }
+
+  #[test]
+  fn attention_forward_returns_cache_with_weights() {
+    // 3 tokens, d_k = d_v = 2. All Q rows equal → all Q·K scores equal
+    // → softmax yields uniform within each row's causal-allowed positions.
+    let q = Tensor::new(
+      vec![
+        1.0, 0.0, //
+        1.0, 0.0, //
+        1.0, 0.0,
+      ],
+      vec![3, 2],
+    );
+    let k = q.clone();
+    let v = Tensor::new(
+      vec![
+        1.0, 0.0, //
+        0.0, 1.0, //
+        0.0, 0.0,
+      ],
+      vec![3, 2],
+    );
+
+    let (_output, cache) = attention(&q, &k, &v);
+
+    // Cache should hold the post-softmax attention weights.
+    assert_eq!(cache.weights.shape(), &[3, 3]);
+    let w = cache.weights.data();
+    // Row 0: token 0 only sees itself.
+    assert!((w[0] - 1.0).abs() < 1e-3, "w[0,0] = {}", w[0]);
+    assert!((w[1] - 0.0).abs() < 1e-3, "w[0,1] = {}", w[1]);
+    assert!((w[2] - 0.0).abs() < 1e-3, "w[0,2] = {}", w[2]);
+    // Row 1: uniform over positions 0, 1.
+    assert!((w[3] - 0.5).abs() < 1e-3, "w[1,0] = {}", w[3]);
+    assert!((w[4] - 0.5).abs() < 1e-3, "w[1,1] = {}", w[4]);
+    assert!((w[5] - 0.0).abs() < 1e-3, "w[1,2] = {}", w[5]);
+    // Row 2: uniform over all 3.
+    assert!((w[6] - 0.333).abs() < 1e-2, "w[2,0] = {}", w[6]);
+    assert!((w[7] - 0.333).abs() < 1e-2, "w[2,1] = {}", w[7]);
+    assert!((w[8] - 0.333).abs() < 1e-2, "w[2,2] = {}", w[8]);
   }
 
   #[test]
@@ -883,7 +1222,7 @@ mod tests {
       vec![3, 2],
     );
 
-    let output = attention(&q, &k, &v);
+    let (output, _cache) = attention(&q, &k, &v);
     let data = output.data();
 
     // Token 0 can only attend to itself → output = [1.0, 0.0]
@@ -945,7 +1284,7 @@ mod tests {
       vec![2, 4],
     );
 
-    let output = mha.forward(&input);
+    let (output, _cache) = mha.forward(&input);
     assert_eq!(output.shape(), &[2, 4]);
 
     // With identity weights and identical tokens:

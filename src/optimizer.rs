@@ -25,7 +25,7 @@ use crate::tensor::Tensor;
 ///     let logits = model.forward(&inputs);
 ///     let loss = cross_entropy(&logits, &targets);
 ///     let d_logits = cross_entropy_backward(&logits, &targets);
-///     let grads = model.backward(&inputs, &d_logits);
+///     let grads = model.backward(&inputs, &d_logits, &cache);
 ///     adam.step(&mut model, &grads);
 /// }
 /// ```
@@ -406,21 +406,21 @@ mod tests {
     let mut adam = Adam::new(&model, lr);
 
     // First step: compute initial loss, then update.
-    let logits = model.forward(&inputs);
+    let (logits, cache) = model.forward(&inputs);
     let mut prev = cross_entropy(&logits, &targets);
     let d_logits = cross_entropy_backward(&logits, &targets);
-    let grads = model.backward(&inputs, &d_logits);
+    let grads = model.backward(&inputs, &d_logits, &cache);
     adam.step(&mut model, &grads);
 
     for step in 1..10 {
-      let logits = model.forward(&inputs);
+      let (logits, cache) = model.forward(&inputs);
       let cur = cross_entropy(&logits, &targets);
       assert!(
         cur < prev,
         "step {step}: loss did not decrease ({prev} → {cur})"
       );
       let d_logits = cross_entropy_backward(&logits, &targets);
-      let grads = model.backward(&inputs, &d_logits);
+      let grads = model.backward(&inputs, &d_logits, &cache);
       adam.step(&mut model, &grads);
       prev = cur;
     }
@@ -491,9 +491,9 @@ mod tests {
     // One Adam step.
     let tokens = [3, 1, 2, 0, 3];
     let (inputs, targets) = make_training_pair(&tokens);
-    let logits = model.forward(&inputs);
+    let (logits, cache) = model.forward(&inputs);
     let d_logits = cross_entropy_backward(&logits, &targets);
-    let grads = model.backward(&inputs, &d_logits);
+    let grads = model.backward(&inputs, &d_logits, &cache);
     let mut adam = Adam::new(&model, 1e-3);
     adam.step(&mut model, &grads);
 

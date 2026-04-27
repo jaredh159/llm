@@ -135,7 +135,7 @@ fn main() {
     if step % LOG_EVERY == 0 {
       let eval_loss: f32 = eval_windows
         .iter()
-        .map(|(i, t)| cross_entropy(&model.forward(i), t))
+        .map(|(i, t)| cross_entropy(&model.forward(i).0, t))
         .sum::<f32>()
         / eval_windows.len() as f32;
       eprintln!(

@@ -271,7 +271,7 @@ fn run_one(cfg: &RunConfig, tokenizer: &Tokenizer, token_ids: &[usize]) -> RunRe
     if step % LOG_EVERY == 0 || step + 1 == cfg.num_steps {
       let eval_loss: f32 = eval_windows
         .iter()
-        .map(|(i, t)| cross_entropy(&model.forward(i), t))
+        .map(|(i, t)| cross_entropy(&model.forward(i).0, t))
         .sum::<f32>()
         / eval_windows.len() as f32;
       if eval_loss < best_eval {
@@ -285,7 +285,7 @@ fn run_one(cfg: &RunConfig, tokenizer: &Tokenizer, token_ids: &[usize]) -> RunRe
   // final eval + sample
   let final_eval_loss: f32 = eval_windows
     .iter()
-    .map(|(i, t)| cross_entropy(&model.forward(i), t))
+    .map(|(i, t)| cross_entropy(&model.forward(i).0, t))
     .sum::<f32>()
     / eval_windows.len() as f32;
   if final_eval_loss < best_eval {
@@ -343,7 +343,10 @@ fn append_summary_row(
   result: &RunResult,
 ) -> std::io::Result<()> {
   let needs_header = !path.exists();
-  let mut f = fs::OpenOptions::new().create(true).append(true).open(path)?;
+  let mut f = fs::OpenOptions::new()
+    .create(true)
+    .append(true)
+    .open(path)?;
   if needs_header {
     writeln!(
       f,
@@ -375,13 +378,11 @@ fn append_summary_row(
   Ok(())
 }
 
-fn rewrite_leaderboard(
-  path: &Path,
-  rows: &[(usize, RunConfig, RunResult)],
-) -> std::io::Result<()> {
+fn rewrite_leaderboard(path: &Path, rows: &[(usize, RunConfig, RunResult)]) -> std::io::Result<()> {
   let mut sorted: Vec<&(usize, RunConfig, RunResult)> = rows.iter().collect();
   sorted.sort_by(|a, b| {
-    a.2.best_eval_loss
+    a.2
+      .best_eval_loss
       .partial_cmp(&b.2.best_eval_loss)
       .unwrap_or(std::cmp::Ordering::Equal)
   });
