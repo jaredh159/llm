@@ -105,22 +105,12 @@ impl LayerNorm {
   /// row and to scaling a row, so the backward projects those two directions
   /// out of the gradient. The two `(1/N) Σ ...` terms are those projections.
   ///
-  /// - `input`:    the `x` that was fed into `forward`, shape `[M, N]`.
   /// - `d_output`: the upstream gradient `dL/dy`, shape `[M, N]`.
-  /// - `_cache`:   intermediates from the matching `forward` call. Threaded
-  ///               through here for the signature but **not yet read** —
-  ///               step 1 below still recomputes. The next increment swaps
-  ///               that recompute out for `_cache`-reads and renames this
-  ///               to `cache`.
-  pub fn backward(
-    &self,
-    input: &Tensor,
-    d_output: &Tensor,
-    cache: &LayerNormCache,
-  ) -> (Tensor, Tensor, Tensor) {
+  /// - `cache`:    `x̂` and per-row stddevs from the matching `forward` call.
+  pub fn backward(&self, d_output: &Tensor, cache: &LayerNormCache) -> (Tensor, Tensor, Tensor) {
     let num_cols = d_output.dim(1);
     let num_rows = d_output.dim(0);
-    let mut d_input = Tensor::zeros(input.shape().to_vec());
+    let mut d_input = Tensor::zeros(cache.x_hat.shape().to_vec());
     let mut d_gamma = Tensor::zeros(self.gamma.shape().to_vec());
     let mut d_beta = Tensor::zeros(self.beta.shape().to_vec());
 
@@ -265,14 +255,12 @@ mod tests {
     let (_, cache) = ln.forward(&real_input);
 
     // Reference: matched input + cache.
-    let (expected_d_input, expected_d_gamma, expected_d_beta) =
-      ln.backward(&real_input, &d_output, &cache);
+    let (expected_d_input, expected_d_gamma, expected_d_beta) = ln.backward(&d_output, &cache);
 
     // Mismatched: cache from real_input, but `input` parameter is bogus.
     // If backward is reading the cache, the gradient ignores bogus_input
     // and matches the reference exactly.
-    let (actual_d_input, actual_d_gamma, actual_d_beta) =
-      ln.backward(&bogus_input, &d_output, &cache);
+    let (actual_d_input, actual_d_gamma, actual_d_beta) = ln.backward(&d_output, &cache);
 
     for (i, (a, e)) in actual_d_input
       .data()
@@ -331,7 +319,7 @@ mod tests {
     ln.beta = Tensor::new(vec![0.3, -0.1, 0.2], vec![3]);
 
     let (_, cache) = ln.forward(&input);
-    let (analytical_d_input, _d_gamma, _d_beta) = ln.backward(&input, &d_output, &cache);
+    let (analytical_d_input, _d_gamma, _d_beta) = ln.backward(&d_output, &cache);
 
     let numerical_d_input = numerical_gradient(&input, |x| {
       let (y, _) = ln.forward(x);
@@ -388,7 +376,7 @@ mod tests {
     ln.beta = Tensor::new(vec![0.3, -0.1, 0.2], vec![3]);
 
     let (_, cache) = ln.forward(&input);
-    let (_d_input, analytical_d_gamma, _d_beta) = ln.backward(&input, &d_output, &cache);
+    let (_d_input, analytical_d_gamma, _d_beta) = ln.backward(&d_output, &cache);
 
     // Numerical gradient: treat γ as the variable being perturbed. The scalar
     // loss is the inner product of d_output with the forward output.
@@ -432,7 +420,7 @@ mod tests {
     // wrong-axis sum would produce visibly different (wrong) numbers.
     let d_output = Tensor::new(vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0], vec![2, 3]);
     let (_, cache) = ln.forward(&input);
-    let (_d_input, _d_gamma, d_beta) = ln.backward(&input, &d_output, &cache);
+    let (_d_input, _d_gamma, d_beta) = ln.backward(&d_output, &cache);
 
     // Column sums: [1+4, 2+5, 3+6] = [5, 7, 9]
     assert_eq!(d_beta.shape(), &[3]);
