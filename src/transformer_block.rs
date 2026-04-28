@@ -86,7 +86,6 @@ impl TransformerBlock {
   ///
   pub fn backward(
     &self,
-    input: &Tensor,
     d_output: &Tensor,
     cache: &TransformerBlockCache,
   ) -> TransformerBlockGrads {
@@ -98,9 +97,9 @@ impl TransformerBlock {
     let (d_norm2_out, d_ff_w1, d_ff_b1, d_ff_w2, d_ff_b2) =
       self.ff.backward(&cache.norm2_out, &d_ff_out, &cache.ff);
 
-    // 3. Undo norm2: `norm2.backward(x1, d_norm2_out)`
+    // 3. Undo norm2: `norm2.backward(d_norm2_out, &cache.norm2)`
     let (d_x1_from_norm2, d_norm2_gamma, d_norm2_beta) =
-      self.norm2.backward(&input, &d_norm2_out, &cache.norm2);
+      self.norm2.backward(&d_norm2_out, &cache.norm2);
 
     // 4. **Sum** the two contributions to `d_x1`: skip path + norm2 path.
     let d_x1_total = d_x1.add(&d_x1_from_norm2);
@@ -115,9 +114,9 @@ impl TransformerBlock {
         .self_attn
         .backward(&cache.norm1_out, &d_attn_out, &cache.self_attn);
 
-    // 7. Undo norm1: `norm1.backward(input, d_norm1_out)`
+    // 7. Undo norm1: `norm1.backward(d_norm1_out, &cache.norm1)`
     let (d_input_from_norm1, d_norm1_gamma, d_norm1_beta) =
-      self.norm1.backward(input, &d_norm1_out, &cache.norm1);
+      self.norm1.backward(&d_norm1_out, &cache.norm1);
 
     // 8. **Sum** the two contributions to `d_input`: skip path + norm1 path.
     let d_input = d_input.add(&d_input_from_norm1);
@@ -225,7 +224,7 @@ mod tests {
     );
 
     let (_, cache) = block.forward(&input);
-    let grads = block.backward(&input, &d_output, &cache);
+    let grads = block.backward(&d_output, &cache);
 
     let d_output_ref = &d_output;
     let block_ref = &block;
@@ -330,10 +329,10 @@ mod tests {
     let (_, cache) = block.forward(&real_input);
 
     // Reference: real input + real cache.
-    let ref_grads = block.backward(&real_input, &d_output, &cache);
+    let ref_grads = block.backward(&d_output, &cache);
 
     // Mismatched: bogus input + real cache.
-    let actual_grads = block.backward(&bogus_input, &d_output, &cache);
+    let actual_grads = block.backward(&d_output, &cache);
 
     // d_input flows from d_output through cache-backed paths only.
     assert_eq!(actual_grads.d_input.shape(), ref_grads.d_input.shape());

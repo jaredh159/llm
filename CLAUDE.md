@@ -49,24 +49,9 @@ context.
 - [Stage 13: Train For Real](./13_train_for_real.md) — complete
 - [Stage 14: Adam & Learning Rate Schedule](./14_adam_and_lr_schedule.md) — complete
 - [Stage 15: Performance Pass](./15_performance_pass.md) — complete
+- [Stage 16: Activation Caching](./16_activation_caching.md) — complete
 
 ## Next up
-
-**Stage 16: Activation Caching.** The current `Gpt::backward` begins by
-re-running the whole forward pass to rebuild intermediates (block inputs,
-the post-`final_norm` tensor) that backward needs. Each component's
-`backward` does the same thing internally — attention recomputes Q/K/V
-and the softmax, FFN recomputes the pre-ReLU activation, etc. Bench shows
-the visible top-level recompute is ~11% of total step time; the hidden
-in-component recompute is probably another ~10%. This stage replaces the
-recompute-everything pattern with proper **activation caching**: every
-`forward` returns `(output, FwdCache)`, every `backward` takes
-`&FwdCache`. This is exactly what real autograd frameworks (PyTorch,
-TensorFlow, JAX) do under the hood — the educational payoff is
-understanding gradient tapes from the ground up, with a ~20% speedup as
-a side effect. Expected ~25-step touches across `embedding.rs`,
-`layer_norm.rs`, `attention.rs`, `ffn.rs`, `transformer_block.rs`, and
-`gpt.rs`.
 
 **Stage 17: Checkpointing.** Save/load for `Gpt` weights + `Adam` state
 (`m`, `v`, `t`) + tokenizer + training step count, so a long training run

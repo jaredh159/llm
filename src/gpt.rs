@@ -18,11 +18,11 @@ use crate::transformer_block::{TransformerBlock, TransformerBlockCache, Transfor
 /// needs. You may or may not want to also stash `x_final` (input to
 /// final_norm); see chat for the design heads-up.
 pub struct GptCache {
-  tok_emb_cache: EmbeddingCache,
-  pos_emb_cache: EmbeddingCache,
-  block_caches: Vec<TransformerBlockCache>,
-  normalized: Tensor,
-  final_norm_cache: LayerNormCache,
+  pub tok_emb_cache: EmbeddingCache,
+  pub pos_emb_cache: EmbeddingCache,
+  pub block_caches: Vec<TransformerBlockCache>,
+  pub normalized: Tensor,
+  pub final_norm_cache: LayerNormCache,
 }
 
 pub struct Gpt {
@@ -143,44 +143,24 @@ impl Gpt {
   /// - `d_logits`:  upstream gradient, shape `[seq_len, vocab_size]`.
   /// - `cache`:     the `GptCache` returned by the matching `forward` call.
   pub fn backward(&self, token_ids: &[usize], d_logits: &Tensor, cache: &GptCache) -> GptGrads {
-    // 0. Recompute forward intermediates. Each downstream backward needs
-    //    its original input: final_norm needs `x_final` (the hidden state
-    //    *after* the last transformer block), the output projection matmul
-    //    needs `normalized`, and each block's backward needs that block's
-    //    own input. Cache per-block inputs in a `Vec<Tensor>` during replay.
-    // let seq_len = token_ids.len();
-    // let d_model = self.output_proj.dim(0);
-    // let (token_embeddings, token_emb_cache) = self.token_emb.forward(token_ids);
+    // Positions are derivable from seq_len, so they're not cached — every
+    // other intermediate backward needs comes from `cache`.
     let positions: Vec<usize> = (0..token_ids.len()).collect();
-    // let (positional_embeddings, pos_emb_cache) = self.pos_emb.forward(&positions);
-    // let mut x = token_embeddings.add(&positional_embeddings);
-    // let mut block_inputs = Vec::with_capacity(self.blocks.len());
-    // for block in &self.blocks {
-    //   block_inputs.push(x.clone());
-    //   let (out, _) = block.forward(&x);
-    //   x = out;
-    // }
-    // let (normalized, final_norm_cache) = self.final_norm.forward(&x);
 
     // 1. Undo output projection matmul:
     let (d_normalized, d_output_proj) =
       Tensor::matmul_backward(&cache.normalized, &self.output_proj, d_logits);
 
     // 2. Undo final_norm:
-    let (mut d_x, d_final_norm_gamma, d_final_norm_beta) =
-      self
-        .final_norm
-        .backward(&cache.normalized, &d_normalized, &cache.final_norm_cache);
+    let (mut d_x, d_final_norm_gamma, d_final_norm_beta) = self
+      .final_norm
+      .backward(&d_normalized, &cache.final_norm_cache);
 
-    // 3. Undo transformer blocks in *reverse* order. For each block i from
-    //    num_layers-1 down to 0:
-    //       block_grads[i] = self.blocks[i].backward(block_inputs[i], d_x)
-    //       d_x = block_grads[i].d_input
-    //    After this loop, `d_x` is the gradient flowing into the embedding
-    //    sum at the top of the model.
+    // 3. Undo transformer blocks in *reverse* order. After the loop, `d_x`
+    //    is the gradient flowing into the embedding sum at the top.
     let mut block_grads = Vec::with_capacity(self.blocks.len());
     for (i, block) in self.blocks.iter().enumerate().rev() {
-      let block_grad = block.backward(&cache.normalized, &d_x, &cache.block_caches[i]);
+      let block_grad = block.backward(&d_x, &cache.block_caches[i]);
       d_x = block_grad.d_input.clone();
       block_grads.push(block_grad);
     }
