@@ -1,6 +1,7 @@
 #![allow(dead_code, unused_variables)]
 
 pub mod attention;
+pub mod checkpoint;
 pub mod embedding;
 pub mod ffn;
 pub mod generate;

@@ -19,6 +19,7 @@ pub struct TransformerBlockCache {
   norm2_out: Tensor,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct TransformerBlock {
   pub ff: FeedForward,
   pub self_attn: MultiHeadAttention,
@@ -28,6 +29,7 @@ pub struct TransformerBlock {
 
 /// Gradients for every learnable parameter in a `TransformerBlock`, plus the
 /// gradient with respect to the block's input (for chaining further backward).
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct TransformerBlockGrads {
   // gradient w.r.t. block input — passed to the previous block (or embeddings)
   pub d_input: Tensor,

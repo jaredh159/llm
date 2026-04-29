@@ -29,8 +29,8 @@ use crate::tensor::Tensor;
 ///     adam.step(&mut model, &grads);
 /// }
 /// ```
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Adam {
-  // todo: fields — lr, beta1, beta2, eps, t, m, v
   pub lr: f32,
   pub m: GptGrads,
   pub v: GptGrads,
@@ -353,6 +353,120 @@ pub fn adam_step(
   *w = Tensor::new(new_w, w.shape().to_vec());
 }
 
+/// Cap the global L2 norm of every gradient in `grads` at `max_norm`.
+///
+/// Computes `total_norm = √(Σ gᵢ²)` across every element of every tensor
+/// in the `GptGrads` tree. If `total_norm > max_norm`, scales every
+/// tensor in place by `max_norm / total_norm`. If it's already under the
+/// threshold, leaves the gradients untouched.
+///
+/// Returns the *pre-clip* `total_norm` so callers can log it — spikes in
+/// the unclipped norm are a common signal of training instability even
+/// when the clip itself keeps the resulting step well-behaved.
+///
+/// Why a single *global* norm rather than per-tensor clipping: scaling
+/// each tensor to its own budget would change the relative magnitudes
+/// between parameters, which rotates the gradient direction. Scaling
+/// every tensor by the same factor preserves direction and only shrinks
+/// magnitude — exactly the property that makes "clip then step" safe.
+///
+/// The set of tensors traversed here must match `Adam::step` tensor-for-
+/// tensor. If either side skips a parameter, the two views of "the
+/// gradient" diverge and clipping silently lets that parameter spike
+/// past the threshold.
+pub fn clip_grad_norm(grads: &mut GptGrads, max_norm: f32) -> f32 {
+  let mut acc = 0.0;
+  grads
+    .d_token_emb_weight
+    .data
+    .iter()
+    .for_each(|v| acc += v * v);
+  grads
+    .d_pos_emb_weight
+    .data
+    .iter()
+    .for_each(|v| acc += v * v);
+  grads
+    .d_final_norm_gamma
+    .data
+    .iter()
+    .for_each(|v| acc += v * v);
+  grads
+    .d_final_norm_beta
+    .data
+    .iter()
+    .for_each(|v| acc += v * v);
+  grads.d_output_proj.data.iter().for_each(|v| acc += v * v);
+  grads.block_grads.iter().for_each(|block| {
+    block.d_norm1_gamma.data.iter().for_each(|v| acc += v * v);
+    block.d_norm1_beta.data.iter().for_each(|v| acc += v * v);
+    block.d_w_q.data.iter().for_each(|v| acc += v * v);
+    block.d_w_k.data.iter().for_each(|v| acc += v * v);
+    block.d_w_v.data.iter().for_each(|v| acc += v * v);
+    block.d_w_o.data.iter().for_each(|v| acc += v * v);
+    block.d_norm2_gamma.data.iter().for_each(|v| acc += v * v);
+    block.d_norm2_beta.data.iter().for_each(|v| acc += v * v);
+    block.d_ff_w1.data.iter().for_each(|v| acc += v * v);
+    block.d_ff_w2.data.iter().for_each(|v| acc += v * v);
+    block.d_ff_b1.data.iter().for_each(|v| acc += v * v);
+    block.d_ff_b2.data.iter().for_each(|v| acc += v * v);
+  });
+
+  let total_norm = acc.sqrt();
+  if total_norm > max_norm {
+    let scale = max_norm / total_norm;
+    grads
+      .d_token_emb_weight
+      .data
+      .iter_mut()
+      .for_each(|v| *v *= scale);
+    grads
+      .d_pos_emb_weight
+      .data
+      .iter_mut()
+      .for_each(|v| *v *= scale);
+    grads
+      .d_final_norm_gamma
+      .data
+      .iter_mut()
+      .for_each(|v| *v *= scale);
+    grads
+      .d_final_norm_beta
+      .data
+      .iter_mut()
+      .for_each(|v| *v *= scale);
+    grads
+      .d_output_proj
+      .data
+      .iter_mut()
+      .for_each(|v| *v *= scale);
+    grads.block_grads.iter_mut().for_each(|block| {
+      block
+        .d_norm1_gamma
+        .data
+        .iter_mut()
+        .for_each(|v| *v *= scale);
+      block.d_norm1_beta.data.iter_mut().for_each(|v| *v *= scale);
+      block.d_w_q.data.iter_mut().for_each(|v| *v *= scale);
+      block.d_w_k.data.iter_mut().for_each(|v| *v *= scale);
+      block.d_w_v.data.iter_mut().for_each(|v| *v *= scale);
+      block.d_w_o.data.iter_mut().for_each(|v| *v *= scale);
+      block
+        .d_norm2_gamma
+        .data
+        .iter_mut()
+        .for_each(|v| *v *= scale);
+      block.d_norm2_beta.data.iter_mut().for_each(|v| *v *= scale);
+      block.d_ff_w1.data.iter_mut().for_each(|v| *v *= scale);
+      block.d_ff_w2.data.iter_mut().for_each(|v| *v *= scale);
+      block.d_ff_b1.data.iter_mut().for_each(|v| *v *= scale);
+      block.d_ff_b2.data.iter_mut().for_each(|v| *v *= scale);
+    });
+  }
+
+  total_norm
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -585,5 +699,101 @@ mod tests {
     // Moment buffers updated in place.
     assert!((m.data[0] - 0.05).abs() < 1e-7, "m = {}", m.data[0]);
     assert!((v.data[0] - 0.00025).abs() < 1e-7, "v = {}", v.data[0]);
+  }
+
+  /// Hand-computed gradient clip on a `GptGrads` tree where almost
+  /// everything is zero except two surgically-placed values that live
+  /// in *different* parts of the tree (a top-level embedding grad and a
+  /// block-internal weight grad). With `3² + 4² = 25 → total_norm = 5`,
+  /// clipping at `max_norm = 1.0` should:
+  ///
+  ///   - return `5.0` (the pre-clip norm)
+  ///   - scale each non-zero element by `1/5 = 0.2`:
+  ///       d_token_emb_weight[0]: 3.0 → 0.6
+  ///       block_grads[0].d_w_q[0]: 4.0 → 0.8
+  ///   - leave every other (already-zero) tensor untouched
+  ///
+  /// Failure modes this catches:
+  ///   - Norm computed over only part of the tree (final value too low,
+  ///     scaling factor too large, parameters still over budget).
+  ///   - Scaling applied to only part of the tree (some grads stay big
+  ///     while others shrink — the relative direction of the gradient
+  ///     gets distorted, which is exactly what global clipping is meant
+  ///     to avoid).
+  ///   - Returned value is the *post-clip* norm (a common bug — the
+  ///     point of returning it is logging the spike, not the floor).
+  #[test]
+  fn clip_grad_norm_scales_when_total_norm_exceeds_threshold() {
+    use crate::gpt::Gpt;
+
+    let model = Gpt::new(2, 4, 2, 1, 2, 1);
+    let mut grads = GptGrads::zeros_for_adam(&model);
+
+    grads.d_token_emb_weight.data[0] = 3.0;
+    grads.block_grads[0].d_w_q.data[0] = 4.0;
+
+    let norm = clip_grad_norm(&mut grads, 1.0);
+
+    assert!((norm - 5.0).abs() < 1e-6, "pre-clip norm = {norm}");
+    assert!(
+      (grads.d_token_emb_weight.data[0] - 0.6).abs() < 1e-6,
+      "token_emb[0] = {}",
+      grads.d_token_emb_weight.data[0]
+    );
+    assert!(
+      (grads.block_grads[0].d_w_q.data[0] - 0.8).abs() < 1e-6,
+      "w_q[0] = {}",
+      grads.block_grads[0].d_w_q.data[0]
+    );
+
+    // Untouched tensors must still be zero — if they're non-zero, the
+    // clipper is reading uninitialized memory or scaling the wrong thing.
+    assert!(grads.d_pos_emb_weight.data.iter().all(|&x| x == 0.0));
+    assert!(grads.d_final_norm_gamma.data.iter().all(|&x| x == 0.0));
+    assert!(grads.d_final_norm_beta.data.iter().all(|&x| x == 0.0));
+    assert!(grads.d_output_proj.data.iter().all(|&x| x == 0.0));
+    assert!(grads.block_grads[0].d_ff_w2.data.iter().all(|&x| x == 0.0));
+  }
+
+  /// No-op branch: when the gradient's global norm is already under
+  /// `max_norm`, every gradient must come back exactly as it went in,
+  /// and the returned norm still reflects the actual (un-clipped) value
+  /// so it stays useful as a diagnostic.
+  ///
+  /// Same surgical setup as the scaling test (`3² + 4² = 25 → norm = 5`),
+  /// but `max_norm = 10.0` puts us comfortably above the threshold.
+  ///
+  /// Failure modes this catches:
+  ///   - Always-scale bug (forgetting the `if total_norm > max_norm`
+  ///     guard) — every grad would shrink by `max_norm/total_norm`,
+  ///     which here would silently halve them on every training step.
+  ///   - Returning `max_norm` (or `total_norm.min(max_norm)`) instead
+  ///     of the raw `total_norm` on the no-op path — a logger reading
+  ///     the return value would never see the actual gradient size,
+  ///     defeating the point of returning it.
+  #[test]
+  fn clip_grad_norm_is_noop_when_total_norm_under_threshold() {
+    use crate::gpt::Gpt;
+
+    let model = Gpt::new(2, 4, 2, 1, 2, 1);
+    let mut grads = GptGrads::zeros_for_adam(&model);
+
+    grads.d_token_emb_weight.data[0] = 3.0;
+    grads.block_grads[0].d_w_q.data[0] = 4.0;
+
+    let norm = clip_grad_norm(&mut grads, 10.0);
+
+    // Returned norm is the *actual* (un-clipped) gradient norm, even
+    // though no scaling was applied.
+    assert!((norm - 5.0).abs() < 1e-6, "norm = {norm}");
+
+    // Every value must be unchanged.
+    assert_eq!(grads.d_token_emb_weight.data[0], 3.0);
+    assert_eq!(grads.block_grads[0].d_w_q.data[0], 4.0);
+    assert!(grads.d_pos_emb_weight.data.iter().all(|&x| x == 0.0));
+    assert!(grads.d_final_norm_gamma.data.iter().all(|&x| x == 0.0));
+    assert!(grads.d_final_norm_beta.data.iter().all(|&x| x == 0.0));
+    assert!(grads.d_output_proj.data.iter().all(|&x| x == 0.0));
+    assert!(grads.block_grads[0].d_ff_w2.data.iter().all(|&x| x == 0.0));
   }
 }

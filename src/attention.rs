@@ -36,6 +36,7 @@ pub struct MultiHeadAttentionCache {
   out_concat: Tensor,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct MultiHeadAttention {
   /// all *query* weights, 1 col per head
   pub w_q: Tensor,

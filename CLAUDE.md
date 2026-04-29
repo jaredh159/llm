@@ -1,7 +1,9 @@
 # Baby LLM
 
 Building a toy but realistic LLM from scratch in Rust, purely for learning. Zero external
-libraries except `regex` (needed for pre-tokenization).
+libraries touching anything related to machine learning — utility crates for non-ML
+plumbing (`regex` for pre-tokenization, `serde` + `bincode` for checkpoint serialization)
+are fine.
 
 ## Workflow
 
@@ -50,23 +52,9 @@ context.
 - [Stage 14: Adam & Learning Rate Schedule](./14_adam_and_lr_schedule.md) — complete
 - [Stage 15: Performance Pass](./15_performance_pass.md) — complete
 - [Stage 16: Activation Caching](./16_activation_caching.md) — complete
+- [Stage 17: Checkpointing (+ Gradient Clipping)](./17_checkpointing.md) — complete
 
 ## Next up
-
-**Stage 17: Checkpointing.** Save/load for `Gpt` weights + `Adam` state
-(`m`, `v`, `t`) + tokenizer + training step count, so a long training run
-can be paused and resumed cleanly. Motivated by the "run overnight on a
-schedule for weeks" use case — at our scale, total checkpoint size stays
-under ~10MB, so it's cheap. The subtlety is *completeness*: forgetting
-to save Adam state means resume spikes loss for N steps while the moment
-buffers re-warm; forgetting to save step count means the LR schedule
-resets to warmup. Needs an integration test asserting that
-"resume-after-checkpoint" matches "continuous training" bit-for-bit.
-
-**Gradient clipping** (cheap ~5-line addition — cap `||grad||₂` at a
-threshold before the optimizer sees it) is worth slotting in somewhere
-before serious training runs. Not a full stage; a sub-stage either
-alongside Stage 17 or just before Stage 18.
 
 **Stage 18+: Back to experimenting.** With activation caching +
 checkpointing + gradient clipping + fast matmul, real experimentation
@@ -74,3 +62,10 @@ becomes tractable: bigger models (d_model 128-256, 8-12 layers), longer
 context (256-512), larger corpora, weekend-scale training runs. **AdamW**
 (Adam with decoupled weight decay) becomes relevant at whatever scale
 shows actual overfitting signal — at that point it's a ~15-line upgrade.
+
+**Possible refactor before Stage 18.** Three places now enumerate the
+full parameter-tensor set (`zeros_for_adam`, `Adam::step`,
+`clip_grad_norm`) with docstring warnings to keep them in sync. A
+`GptGrads::iter_params()` (and `_mut`) iterator would collapse all three
+into one walk and remove the silent-desync failure mode. Not urgent;
+worth doing before adding any new parameters to the model.
