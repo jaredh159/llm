@@ -1,6 +1,7 @@
 use regex::Regex;
 use std::collections::HashMap;
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Tokenizer {
   pub vocab: Vec<Vec<u8>>,
   index: HashMap<Vec<u8>, usize>,

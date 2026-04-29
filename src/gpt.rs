@@ -25,6 +25,7 @@ pub struct GptCache {
   pub final_norm_cache: LayerNormCache,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Gpt {
   // token embeddings, positional embeddings,
   pub token_emb: Embedding,
@@ -248,6 +249,7 @@ impl Gpt {
 /// Gradients for every learnable parameter in a `Gpt` model. Returned by
 /// `Gpt::backward`, one field per parameter tensor in the model, plus a
 /// `Vec<TransformerBlockGrads>` with one entry per transformer block.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct GptGrads {
   pub d_output_proj: Tensor,
   pub d_final_norm_gamma: Tensor,

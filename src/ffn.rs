@@ -5,6 +5,7 @@ use crate::tensor::Tensor;
 // jared's notes: FF "turns on/of" features by expanding
 // running relu, then compressing, using learned weights
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct FeedForward {
   // expansion layer
   pub w1: Tensor, // (learned) [d_model, d_ff]

@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Tensor {
   pub(crate) data: Vec<f32>,
   pub(crate) shape: Vec<usize>,

@@ -1,6 +1,6 @@
 use crate::gpt::Gpt;
 use crate::loss::*;
-use crate::optimizer::Adam;
+use crate::optimizer::{Adam, clip_grad_norm};
 
 /// Split a token sequence into `(inputs, targets)` for next-token prediction.
 ///
@@ -48,26 +48,32 @@ pub fn train_step(model: &mut Gpt, inputs: &[usize], targets: &[usize], lr: f32)
 }
 
 /// One full Adam training step. Same contract as `train_step` — runs
-/// forward, computes cross-entropy loss, runs backward, then applies
-/// one Adam update. Returns the loss computed *before* the update, so
-/// a monotone-descending sequence of returned losses means training is
-/// working.
+/// forward, computes cross-entropy loss, runs backward, clips the global
+/// gradient L2 norm to `max_grad_norm`, then applies one Adam update.
+/// Returns the loss computed *before* the update, so a monotone-descending
+/// sequence of returned losses means training is working.
 ///
 /// The `Adam` holds per-parameter state (`m`, `v`, `t`) and must be
 /// constructed once with `Adam::new(&model, lr)` before the loop —
 /// reusing the same `Adam` across calls is what makes the running
 /// averages accumulate and the step counter increment. Constructing
 /// a fresh `Adam` every call would be equivalent to SGD-with-extra-steps.
+///
+/// Standard transformer training uses `max_grad_norm = 1.0`. Pass
+/// `f32::INFINITY` to disable clipping entirely (e.g., for diagnostic
+/// runs comparing against an unclipped baseline).
 pub fn train_step_adam(
   model: &mut Gpt,
   inputs: &[usize],
   targets: &[usize],
   adam: &mut Adam,
+  max_grad_norm: f32,
 ) -> f32 {
   let (logits, cache) = model.forward(inputs);
   let loss = cross_entropy(&logits, targets);
   let d_logits = cross_entropy_backward(&logits, targets);
-  let grads = model.backward(inputs, &d_logits, &cache);
+  let mut grads = model.backward(inputs, &d_logits, &cache);
+  clip_grad_norm(&mut grads, max_grad_norm);
   adam.step(model, &grads);
   loss
 }
@@ -283,7 +289,7 @@ mod tests {
     for _ in 0..num_steps {
       let offset = rng.next_range(0, max_offset);
       let (inputs, targets) = sample_window(&tokens, offset, context_len);
-      train_step_adam(&mut model, &inputs, &targets, &mut adam);
+      train_step_adam(&mut model, &inputs, &targets, &mut adam, 1.0);
     }
 
     let final_loss = cross_entropy(&model.forward(&probe_inputs).0, &probe_targets);
