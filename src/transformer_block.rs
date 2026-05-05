@@ -157,12 +157,25 @@ impl TransformerBlock {
     // sub-layer 1: multi-head self-attention
     let (norm1_out, norm1_cache) = self.norm1.forward(&input);
     let (attn_out, attn_cache) = self.self_attn.forward(&norm1_out);
+
+    // residual (or skip) connection, adds original input back in
+    // intuition: each layer "adds" a small amount of data to the stream
+    // flowing thru, or every layer "suggests an edit" instead of replacing.
+    // very helpful for training, gradients, stability
+    // the "main highway" of information running thru network is this "residual stream"
     let x1 = input.add(&attn_out);
 
     // sub-layer 2: feed forward
     let (norm2_out, norm2_cache) = self.norm2.forward(&x1);
+    // aside: MOE would be slotted in here, it's basically an expansion of FFN
+    // N FFN's instead of 1, and a learned "router" that picks 2, or 8 or X experts
+    // to run FFN on. the bulk of the models weights live in FFN, MOE allows more
+    // specialized learning without exploding the compute at every level
     let (ff_out, ffn_cache) = self.ff.forward(&norm2_out);
+
+    // another residual/skip connection
     let x2 = x1.add(&ff_out);
+
     (
       x2,
       TransformerBlockCache {

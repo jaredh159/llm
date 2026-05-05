@@ -28,15 +28,56 @@ impl LayerNorm {
     }
   }
 
-  /// Apply layer normalization to a 2D tensor of shape [seq_len, dim].
-  /// Each row is normalized independently. Returns the output tensor and a
-  /// `LayerNormCache` of intermediates that `backward` will consume — see
-  /// `LayerNormCache`'s doc comment.
-  ///
-  /// The math here is unchanged. The work is to also stash the row-wise
-  /// `x̂` values and per-row stddevs into the cache as you compute them in
-  /// the loop below — both are already being calculated; you just need a
-  /// place to put them.
+  // J: "Stabilizes values for deep layers, w/ learned 'shortcuts' to preserve useful things"
+  //
+  // Normalizes each token's vector to mean 0 and variance 1 across its d_model dimensions,
+  // then applies learned per-dimension gamma (scale) and beta (shift) to re-calibrate.
+  // The reset stabilizes activation magnitudes through deep stacks; gamma and beta
+  // let the network keep useful per-dimension scale where it helps prediction.
+  //
+  // also, becuase of residual connections, the stream running thru the model tends to grow
+  // thru the layers, so this allows each sub-unit to see normalized values, and not sequentially
+  // larger values
+  //
+  // Example:
+  //
+  //   Before layer norm:
+  //
+  //             dim 0    dim 1    dim 2    dim 3   |   mean    std
+  //           ┌────────┬────────┬────────┬────────┐|
+  // token 0   │   2.00 │   4.00 │   6.00 │   8.00 ││   5.00   2.24
+  // token 1   │  10.00 │   0.00 │ -10.00 │   0.00 ││   0.00   7.07
+  // token 2   │   0.50 │   0.60 │   0.40 │   0.50 ││   0.50   0.07
+  //           └────────┴────────┴────────┴────────┘
+  //
+  // After math part (each row independently: subtract its own mean, divide by its own std):
+  //
+  //             dim 0    dim 1    dim 2    dim 3   |   mean    std
+  //           ┌────────┬────────┬────────┬────────┐|
+  // token 0   │  -1.34 │  -0.45 │   0.45 │   1.34 ││   0.00   1.00
+  // token 1   │   1.41 │   0.00 │  -1.41 │   0.00 ││   0.00   1.00
+  // token 2   │   0.00 │   1.41 │  -1.41 │   0.00 ││   0.00   1.00
+  //           └────────┴────────┴────────┴────────┘
+  //
+  // Learned per-DIMENSION (i.e. COLUMN) parameters (same vector applied to every token):
+  //
+  //             dim 0    dim 1    dim 2    dim 3
+  //           ┌────────┬────────┬────────┬────────┐
+  // gamma     │   1.5  │   2.0  │   0.5  │   1.0  │   ← scale per dim
+  // beta      │   0.0  │  -0.3  │   0.0  │   0.5  │   ← shift per dim
+  //           └────────┴────────┴────────┴────────┘
+  //
+  // After elentwise gamma * x + beta — final output:
+  //
+  //             dim 0    dim 1    dim 2    dim 3
+  //           ┌────────┬────────┬────────┬────────┐
+  // token 0   │  -2.01 │  -1.20 │   0.23 │   1.84 │
+  // token 1   │   2.12 │  -0.30 │  -0.71 │   0.50 │
+  // token 2   │   0.00 │   2.52 │  -0.71 │   0.50 │
+  //           └────────┴────────┴────────┴────────┘
+  //
+  // Note: modern frontier models use RMSNorm or something else, conceptually very similar
+  // but dropping beta, and mean-centering, becuase it's more efficient and trains about as well
   pub fn forward(&self, input: &Tensor) -> (Tensor, LayerNormCache) {
     let mut data = vec![0.0; input.data().len()];
     let num_cols = input.shape()[1];

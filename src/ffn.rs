@@ -39,20 +39,38 @@ impl FeedForward {
 
   /// FFN(x) = W2 · relu(W1 · x + b1) + b2
   ///
-  /// Returns the output tensor and an `FfnCache` of intermediates that
-  /// `backward` will consume — see `FfnCache`'s doc comment.
+  /// in contrast to attention, FFN works on tokens INDEPENDENTLY
   ///
-  /// The math here is unchanged. `expanded` (= pre-ReLU) and `enhanced_exp`
-  /// (= post-ReLU) are exactly what backward currently recomputes; just stash
-  /// them in the cache as you go.
+  /// The FFN takes each token's current vector INDEPENDENTLY,
+  /// expands it to a much larger feature space where many specialized detectors fire
+  /// (with the activation gating which ones contribute), then contracts that expanded
+  /// representation back down to d_model to produce an additive update to the residual
+  /// stream. The expansion gives the model room for many specialized FEATURES;
+  /// the activation provides the nonlinearity that makes any of this expressive;
+  /// the contraction assembles the firing detectors into a coherent update.
+  /// Most of the model's parameters — and increasingly it is believed, it's stored
+  /// knowledge — live in these weights.
   pub fn forward(&self, input: &Tensor) -> (Tensor, FfnCache) {
     // expand the input to match the larger learned "features"
     // of self.w1/2 - think of these like a larger set of
     // features the model learns, we want more than just the
     // current dims, so we expand, run relu, then compress
-    let expanded = input.matmul(&self.w1).add_bias(&self.b1);
-    // activate/deactivate "features"
+    //
+    // W_1 is [d_model, d_ffn] (where d_ffn us usually 4* d_model)
+    // W_1 is like a bank of "feature detectors"
+    let expanded = input
+      .matmul(&self.w1)
+      // note: modern arches have moved away from adding bias here, the learned
+      // weights are expressive and large enough to make this not necessary
+      // so, slighlty more efficient to drop the bias
+      .add_bias(&self.b1);
+
+    // activate/deactivate "features" (this is "non-linear", e.g. not a matmul)
+    // if this weren't here the associative prop of matmul would collapse the other ops
+    // this is the definition of a "multi-layer-perceptron", alternating linear (matmul)
+    // and non-linear (non-matmul). "linear" is also called "dense" or "fully-connected"
     let enhanced_exp = expanded.relu();
+
     // compress back to model dimensions
     let compressed = enhanced_exp.matmul(&self.w2).add_bias(&self.b2);
     (

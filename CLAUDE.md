@@ -53,10 +53,11 @@ context.
 - [Stage 15: Performance Pass](./15_performance_pass.md) — complete
 - [Stage 16: Activation Caching](./16_activation_caching.md) — complete
 - [Stage 17: Checkpointing (+ Gradient Clipping)](./17_checkpointing.md) — complete
+- [Stage 18: Forward Pass Walkthrough (Conceptual)](./18_forward_pass_walkthrough.md) — complete
 
 ## Next up
 
-**Stage 18+: Back to experimenting.** With activation caching +
+**Stage 19+: Back to experimenting.** With activation caching +
 checkpointing + gradient clipping + fast matmul, real experimentation
 becomes tractable: bigger models (d_model 128-256, 8-12 layers), longer
 context (256-512), larger corpora, weekend-scale training runs. **AdamW**
