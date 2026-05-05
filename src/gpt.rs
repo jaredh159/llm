@@ -204,6 +204,7 @@ impl Gpt {
     let (token_embeddings, tok_emb_cache) = self.token_emb.forward(token_ids);
 
     // 2. Look up positional embeddings for positions 0..seq_len → [seq_len, d_model]
+    // frontier models use RoPE, pure math angles for positions, instead of learned params
     let positions: Vec<usize> = (0..seq_len).collect();
     let (positional_embeddings, pos_emb_cache) = self.pos_emb.forward(&positions);
 

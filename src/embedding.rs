@@ -98,9 +98,6 @@ impl Embedding {
   /// Returns the output tensor (shape `[seq_len, embed_dim]`) and an
   /// `EmbeddingCache` of intermediates that `backward` will consume —
   /// see `EmbeddingCache`'s doc comment.
-  ///
-  /// The math here is unchanged. Build the cache from `token_ids` so
-  /// backward can read the IDs from there instead of a separate parameter.
   pub fn forward(&self, token_ids: &[usize]) -> (Tensor, EmbeddingCache) {
     let mut output = Tensor::zeros(vec![token_ids.len(), self.embed_dim()]);
     for (tok_idx, id) in token_ids.iter().enumerate() {

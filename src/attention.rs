@@ -71,12 +71,26 @@ impl MultiHeadAttention {
   /// docs for what to stash.
   pub fn forward(&self, input: &Tensor) -> (Tensor, MultiHeadAttentionCache) {
     // 1. Project input into Q, K, V (matmul with weight matrices)
+
+    // Q = what each token "wants/is looking for" (pronoun might "want" most recent person noun)
+    //     a verb might be "looking for" it's subject
     let q = input.matmul(&self.w_q);
+
+    // K = what each token "advertises/SERP" to other tokens queries, to answer if it matches
+    //     "Bob" might advertise 'I'm a singular masculine person noun' in a way that it
+    //     connects with a pronoun looking for (Q) an antecedent
     let k = input.matmul(&self.w_k);
+
+    // V = "value" provided if another token attends to a token, the substantive "content" of
+    //      what is known, and encoded
     let v = input.matmul(&self.w_v);
     let mut outputs = Vec::with_capacity(self.num_heads);
     let mut head_caches = Vec::with_capacity(self.num_heads);
+
     // 2. Split each into per-head chunks (slice_cols)
+    // slicing is across dimensions of the tokens, every individual head
+    // sees the full sequence of tokens, but only some N sized window of
+    // the dimensions of each token, allowing attention heads to naturally specialize
     let d_k = self.w_q.dim(0) / self.num_heads;
     for head_idx in 0..self.num_heads {
       let start = head_idx * d_k;
@@ -91,7 +105,8 @@ impl MultiHeadAttention {
     }
     // 4. Concatenate the head outputs
     let out_concat = Tensor::concat_cols(&outputs);
-    // 5. Multiply by W_O
+    // 5. Multiply by W_O (learned)
+    // this allows the model to mix together the attention heads unique specialties
     let output = out_concat.matmul(&self.w_o);
     (
       output,
