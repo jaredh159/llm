@@ -1,0 +1,1813 @@
+=== Fresh run ===
+no checkpoint at checkpoint.bin — starting from scratch
+training tokenizer on 2539303 bytes with 8192 merges...
+tokenizer training took 166.53306325s
+vocab size: 8448 (256 base + 8192 merges)
+num tokens: 579401
+step=     0  loss= 12.0715  eval= 11.8109  lr=0.000000
+
+When the light of Christ first appeared Cle Coll tenderness moderate bestowed prophets� thorns Romans Quakers lockedthat Nathan forn merc Amongstgson Bealight greediness persecutions divaint right BeingurtJohn dwarf understood Amongst backward Reading treasuresBay root treasures opinions� RE 1650
+
+step=   200  loss=  6.3890  eval=  6.5710  lr=0.000467
+step=   400  loss=  6.8494  eval=  6.3327  lr=0.000933
+step=   600  loss=  6.2197  eval=  6.2191  lr=0.001400
+step=   800  loss=  5.4425  eval=  6.0419  lr=0.001867
+step=  1000  loss=  5.7724  eval=  5.8503  lr=0.002333
+step=  1200  loss=  6.6722  eval=  5.6884  lr=0.002800
+step=  1400  loss=  6.3299  eval=  5.5750  lr=0.003267
+step=  1600  loss=  4.9044  eval=  5.5835  lr=0.003733
+step=  1800  loss=  4.8719  eval=  5.4734  lr=0.004200
+step=  2000  loss=  5.0380  eval=  5.4047  lr=0.004667
+step=  2200  loss=  5.9797  eval=  5.4098  lr=0.005133
+step=  2400  loss=  5.0999  eval=  5.3378  lr=0.005600
+step=  2600  loss=  4.5608  eval=  5.3083  lr=0.006067
+step=  2800  loss=  5.9946  eval=  5.2851  lr=0.006533
+step=  3000  loss=  5.1446  eval=  5.2403  lr=0.007000
+step=  3200  loss=  5.6201  eval=  5.2443  lr=0.007000
+step=  3400  loss=  4.5186  eval=  5.2329  lr=0.007000
+step=  3600  loss=  6.4754  eval=  5.2252  lr=0.007000
+step=  3800  loss=  4.7921  eval=  5.2145  lr=0.007000
+step=  4000  loss=  5.1315  eval=  5.2236  lr=0.007000
+step=  4200  loss=  5.4613  eval=  5.2006  lr=0.007000
+step=  4400  loss=  5.1050  eval=  5.1808  lr=0.007000
+step=  4600  loss=  5.1733  eval=  5.1344  lr=0.006999
+step=  4800  loss=  4.6512  eval=  5.1426  lr=0.006999
+[checkpoint] saved at step 5000
+step=  5000  loss=  5.1797  eval=  5.1654  lr=0.006999
+
+When the light of Christ first appeared the where the beare FOR Independent that are Georgearly so.
+
+Goisake, as that subap sh similar of one; and at volume, in which is a little to the house Covenant and
+
+step=  5200  loss=  4.9625  eval=  5.1424  lr=0.006999
+step=  5400  loss=  4.8169  eval=  5.1800  lr=0.006999
+step=  5600  loss=  4.7604  eval=  5.1751  lr=0.006999
+step=  5800  loss=  4.3525  eval=  5.1674  lr=0.006998
+step=  6000  loss=  6.2071  eval=  5.1899  lr=0.006998
+step=  6200  loss=  6.0418  eval=  5.1626  lr=0.006998
+step=  6400  loss=  5.9492  eval=  5.1256  lr=0.006998
+step=  6600  loss=  5.7440  eval=  5.1259  lr=0.006997
+step=  6800  loss=  5.6637  eval=  5.1583  lr=0.006997
+step=  7000  loss=  5.5320  eval=  5.1571  lr=0.006997
+step=  7200  loss=  5.8024  eval=  5.1549  lr=0.006997
+step=  7400  loss=  5.1605  eval=  5.1587  lr=0.006996
+step=  7600  loss=  4.4712  eval=  5.1910  lr=0.006996
+step=  7800  loss=  4.8903  eval=  5.1274  lr=0.006995
+step=  8000  loss=  4.6919  eval=  5.1302  lr=0.006995
+step=  8200  loss=  5.4208  eval=  5.1659  lr=0.006995
+step=  8400  loss=  4.5352  eval=  5.1694  lr=0.006994
+step=  8600  loss=  5.3308  eval=  5.1427  lr=0.006994
+step=  8800  loss=  4.9974  eval=  5.1763  lr=0.006993
+step=  9000  loss=  5.3167  eval=  5.2324  lr=0.006993
+step=  9200  loss=  5.0770  eval=  5.1886  lr=0.006992
+step=  9400  loss=  4.2900  eval=  5.1978  lr=0.006992
+step=  9600  loss=  4.9319  eval=  5.1718  lr=0.006991
+step=  9800  loss=  4.9911  eval=  5.1948  lr=0.006991
+[checkpoint] saved at step 10000
+step= 10000  loss=  4.8698  eval=  5.1851  lr=0.006990
+
+When the light of Christ first appeared, which were Christ’s.’” a short, then and besis departure of Christ, but cometh, but,, and his which want from which fast, nor persecute they did; for the life
+
+step= 10200  loss=  4.7733  eval=  5.1519  lr=0.006990
+step= 10400  loss=  5.5824  eval=  5.2092  lr=0.006989
+step= 10600  loss=  5.5312  eval=  5.1745  lr=0.006989
+step= 10800  loss=  5.5457  eval=  5.1652  lr=0.006988
+step= 11000  loss=  5.6470  eval=  5.1269  lr=0.006987
+step= 11200  loss=  5.2975  eval=  5.1586  lr=0.006987
+step= 11400  loss=  4.9145  eval=  5.1821  lr=0.006986
+step= 11600  loss=  5.1374  eval=  5.1524  lr=0.006986
+step= 11800  loss=  5.1793  eval=  5.1724  lr=0.006985
+step= 12000  loss=  5.1799  eval=  5.1778  lr=0.006984
+step= 12200  loss=  4.8915  eval=  5.2102  lr=0.006983
+step= 12400  loss=  4.9396  eval=  5.1966  lr=0.006983
+step= 12600  loss=  5.4950  eval=  5.1662  lr=0.006982
+step= 12800  loss=  5.4833  eval=  5.1916  lr=0.006981
+step= 13000  loss=  5.3680  eval=  5.1671  lr=0.006980
+step= 13200  loss=  5.2213  eval=  5.1871  lr=0.006980
+step= 13400  loss=  5.2699  eval=  5.2106  lr=0.006979
+step= 13600  loss=  6.1067  eval=  5.1938  lr=0.006978
+step= 13800  loss=  5.4601  eval=  5.1830  lr=0.006977
+step= 14000  loss=  5.6088  eval=  5.1851  lr=0.006976
+step= 14200  loss=  5.3145  eval=  5.1744  lr=0.006975
+step= 14400  loss=  4.9970  eval=  5.1782  lr=0.006975
+step= 14600  loss=  5.6752  eval=  5.2196  lr=0.006974
+step= 14800  loss=  5.0352  eval=  5.2094  lr=0.006973
+[checkpoint] saved at step 15000
+step= 15000  loss=  5.1387  eval=  5.1884  lr=0.006972
+
+When the light of Christ first appeared;shhaenn to this make writings. The Gospel, understanding nature to cry Protector upon Friends for,; to him in them and quickened; but a very fall. Therefore all; might.’ Therefore
+
+step= 15200  loss=  4.6978  eval=  5.1912  lr=0.006971
+step= 15400  loss=  4.9090  eval=  5.1846  lr=0.006970
+step= 15600  loss=  4.5549  eval=  5.2031  lr=0.006969
+step= 15800  loss=  4.7076  eval=  5.1842  lr=0.006968
+step= 16000  loss=  4.6403  eval=  5.1886  lr=0.006967
+step= 16200  loss=  5.4126  eval=  5.2064  lr=0.006966
+step= 16400  loss=  5.0195  eval=  5.2079  lr=0.006965
+step= 16600  loss=  5.0079  eval=  5.2111  lr=0.006964
+step= 16800  loss=  5.1766  eval=  5.1722  lr=0.006963
+step= 17000  loss=  4.8106  eval=  5.1655  lr=0.006962
+step= 17200  loss=  4.9905  eval=  5.1783  lr=0.006961
+step= 17400  loss=  4.9645  eval=  5.1701  lr=0.006959
+step= 17600  loss=  4.8294  eval=  5.2026  lr=0.006958
+step= 17800  loss=  5.0534  eval=  5.1716  lr=0.006957
+step= 18000  loss=  4.4317  eval=  5.1627  lr=0.006956
+step= 18200  loss=  4.9678  eval=  5.1774  lr=0.006955
+step= 18400  loss=  5.0594  eval=  5.2190  lr=0.006954
+step= 18600  loss=  5.5678  eval=  5.2111  lr=0.006952
+step= 18800  loss=  5.0451  eval=  5.1912  lr=0.006951
+step= 19000  loss=  4.7334  eval=  5.1760  lr=0.006950
+step= 19200  loss=  5.1882  eval=  5.1846  lr=0.006949
+step= 19400  loss=  5.2273  eval=  5.1841  lr=0.006947
+step= 19600  loss=  4.9541  eval=  5.1649  lr=0.006946
+step= 19800  loss=  4.8404  eval=  5.1637  lr=0.006945
+[checkpoint] saved at step 20000
+step= 20000  loss=  4.7349  eval=  5.1857  lr=0.006944
+
+When the light of Christ first appeared of our, nor gave the alone, v, to water, to recommend begets on in truth of his work. He were returned;” of the disciples’ Lower said?
+
+; which now them man
+
+step= 20200  loss=  6.2779  eval=  5.1675  lr=0.006942
+step= 20400  loss=  5.4523  eval=  5.2479  lr=0.006941
+step= 20600  loss=  5.2140  eval=  5.1908  lr=0.006940
+step= 20800  loss=  5.5524  eval=  5.1852  lr=0.006938
+step= 21000  loss=  6.1416  eval=  5.1764  lr=0.006937
+step= 21200  loss=  4.5853  eval=  5.2030  lr=0.006935
+step= 21400  loss=  4.5645  eval=  5.2030  lr=0.006934
+step= 21600  loss=  5.6363  eval=  5.2028  lr=0.006932
+step= 21800  loss=  4.6447  eval=  5.2176  lr=0.006931
+step= 22000  loss=  5.9986  eval=  5.1998  lr=0.006930
+step= 22200  loss=  5.3239  eval=  5.2052  lr=0.006928
+step= 22400  loss=  4.9629  eval=  5.1746  lr=0.006927
+step= 22600  loss=  4.7668  eval=  5.1771  lr=0.006925
+step= 22800  loss=  5.0653  eval=  5.1972  lr=0.006924
+step= 23000  loss=  5.5099  eval=  5.1924  lr=0.006922
+step= 23200  loss=  4.6118  eval=  5.1938  lr=0.006920
+step= 23400  loss=  5.0365  eval=  5.1690  lr=0.006919
+step= 23600  loss=  4.7708  eval=  5.2176  lr=0.006917
+step= 23800  loss=  4.8513  eval=  5.1620  lr=0.006916
+step= 24000  loss=  4.7830  eval=  5.1927  lr=0.006914
+step= 24200  loss=  5.0657  eval=  5.1942  lr=0.006912
+step= 24400  loss=  4.9282  eval=  5.2097  lr=0.006911
+step= 24600  loss=  4.8946  eval=  5.1964  lr=0.006909
+step= 24800  loss=  5.3843  eval=  5.1903  lr=0.006907
+[checkpoint] saved at step 25000
+step= 25000  loss=  5.2091  eval=  5.1884  lr=0.006906
+
+When the light of Christ first appeared with the king. These a Christian I asked, Nichol, lights to a justice, is at the Lord unknown; encouraged in the oath to be a copy, nor make arms that night against Papists,
+
+step= 25200  loss=  6.1923  eval=  5.1878  lr=0.006904
+step= 25400  loss=  6.8838  eval=  5.1965  lr=0.006902
+step= 25600  loss=  5.3827  eval=  5.1749  lr=0.006900
+step= 25800  loss=  4.8188  eval=  5.1832  lr=0.006899
+step= 26000  loss=  5.8247  eval=  5.2688  lr=0.006897
+step= 26200  loss=  4.9954  eval=  5.1746  lr=0.006895
+step= 26400  loss=  5.1225  eval=  5.1723  lr=0.006893
+step= 26600  loss=  6.1650  eval=  5.1764  lr=0.006892
+step= 26800  loss=  5.0761  eval=  5.2071  lr=0.006890
+step= 27000  loss=  5.4865  eval=  5.1510  lr=0.006888
+step= 27200  loss=  4.8156  eval=  5.1728  lr=0.006886
+step= 27400  loss=  5.6153  eval=  5.1835  lr=0.006884
+step= 27600  loss=  4.9733  eval=  5.1622  lr=0.006882
+step= 27800  loss=  5.0292  eval=  5.1685  lr=0.006880
+step= 28000  loss=  5.1918  eval=  5.1721  lr=0.006878
+step= 28200  loss=  5.3464  eval=  5.1525  lr=0.006876
+step= 28400  loss=  5.1699  eval=  5.1188  lr=0.006874
+step= 28600  loss=  5.3263  eval=  5.1423  lr=0.006872
+step= 28800  loss=  5.3979  eval=  5.1661  lr=0.006870
+step= 29000  loss=  5.1087  eval=  5.1811  lr=0.006868
+step= 29200  loss=  4.3339  eval=  5.1498  lr=0.006866
+step= 29400  loss=  4.1509  eval=  5.1784  lr=0.006864
+step= 29600  loss=  4.9894  eval=  5.1549  lr=0.006862
+step= 29800  loss=  5.2753  eval=  5.1464  lr=0.006860
+[checkpoint] saved at step 30000
+step= 30000  loss=  6.2778  eval=  5.1405  lr=0.006858
+
+When the light of Christ first appeared God’Why that so in the foul, whom one children? Therefore,’that’s and the20, how things all lay. Now of the latter; the law of you cannot not new,’
+
+step= 30200  loss=  4.8157  eval=  5.1856  lr=0.006856
+step= 30400  loss=  4.7260  eval=  5.1678  lr=0.006854
+step= 30600  loss=  4.9340  eval=  5.1730  lr=0.006852
+step= 30800  loss=  6.1286  eval=  5.1365  lr=0.006850
+step= 31000  loss=  4.9264  eval=  5.1498  lr=0.006848
+step= 31200  loss=  5.1725  eval=  5.1887  lr=0.006845
+step= 31400  loss=  5.5824  eval=  5.1469  lr=0.006843
+step= 31600  loss=  5.5068  eval=  5.1891  lr=0.006841
+step= 31800  loss=  5.4723  eval=  5.1373  lr=0.006839
+step= 32000  loss=  5.1793  eval=  5.1382  lr=0.006837
+step= 32200  loss=  5.3382  eval=  5.1416  lr=0.006834
+step= 32400  loss=  5.9920  eval=  5.1649  lr=0.006832
+step= 32600  loss=  5.2862  eval=  5.1819  lr=0.006830
+step= 32800  loss=  4.8828  eval=  5.1580  lr=0.006828
+step= 33000  loss=  5.2251  eval=  5.1732  lr=0.006825
+step= 33200  loss=  4.9900  eval=  5.1804  lr=0.006823
+step= 33400  loss=  4.8680  eval=  5.1392  lr=0.006821
+step= 33600  loss=  5.7496  eval=  5.1617  lr=0.006818
+step= 33800  loss=  4.7116  eval=  5.1468  lr=0.006816
+step= 34000  loss=  4.8220  eval=  5.1560  lr=0.006814
+step= 34200  loss=  4.4612  eval=  5.1390  lr=0.006811
+step= 34400  loss=  4.6807  eval=  5.1494  lr=0.006809
+step= 34600  loss=  4.9095  eval=  5.1256  lr=0.006806
+step= 34800  loss=  5.2879  eval=  5.1662  lr=0.006804
+[checkpoint] saved at step 35000
+step= 35000  loss=  6.1639  eval=  5.1441  lr=0.006801
+
+When the light of Christ first appeared found, near Friends known we nameworth; and to of Commons was such, ‘urCK saith; andreck and down before know. 4eth. Christ of man’s of the Lord Widders
+
+step= 35200  loss=  5.1820  eval=  5.1488  lr=0.006799
+step= 35400  loss=  5.5467  eval=  5.1905  lr=0.006796
+step= 35600  loss=  4.2896  eval=  5.1806  lr=0.006794
+step= 35800  loss=  5.1728  eval=  5.1405  lr=0.006791
+step= 36000  loss=  5.1304  eval=  5.1809  lr=0.006789
+step= 36200  loss=  4.6290  eval=  5.2038  lr=0.006786
+step= 36400  loss=  4.2647  eval=  5.1411  lr=0.006784
+step= 36600  loss=  4.5849  eval=  5.1574  lr=0.006781
+step= 36800  loss=  6.4723  eval=  5.1726  lr=0.006779
+step= 37000  loss=  5.0774  eval=  5.1506  lr=0.006776
+step= 37200  loss=  4.8949  eval=  5.1437  lr=0.006773
+step= 37400  loss=  5.4671  eval=  5.1416  lr=0.006771
+step= 37600  loss=  5.4158  eval=  5.1669  lr=0.006768
+step= 37800  loss=  4.7366  eval=  5.1628  lr=0.006766
+step= 38000  loss=  4.9962  eval=  5.1527  lr=0.006763
+step= 38200  loss=  5.7402  eval=  5.1738  lr=0.006760
+step= 38400  loss=  4.5134  eval=  5.1561  lr=0.006757
+step= 38600  loss=  5.5491  eval=  5.1809  lr=0.006755
+step= 38800  loss=  5.5754  eval=  5.1655  lr=0.006752
+step= 39000  loss=  5.0518  eval=  5.1601  lr=0.006749
+step= 39200  loss=  4.7604  eval=  5.1697  lr=0.006747
+step= 39400  loss=  5.2183  eval=  5.1715  lr=0.006744
+step= 39600  loss=  5.2228  eval=  5.1521  lr=0.006741
+step= 39800  loss=  4.1568  eval=  5.1426  lr=0.006738
+[checkpoint] saved at step 40000
+step= 40000  loss=  5.1186  eval=  5.1391  lr=0.006735
+
+When the light of Christ first appeared some, and Christ, and to wait the inwardly among let lay reverence, over your. The war by faith’ light not bring his enemies the word.Take against all the apostle was the town of
+
+step= 40200  loss=  5.4105  eval=  5.1336  lr=0.006733
+step= 40400  loss=  4.5909  eval=  5.1733  lr=0.006730
+step= 40600  loss=  5.3011  eval=  5.1708  lr=0.006727
+step= 40800  loss=  4.7180  eval=  5.1466  lr=0.006724
+step= 41000  loss=  4.6271  eval=  5.1645  lr=0.006721
+step= 41200  loss=  5.6787  eval=  5.1454  lr=0.006718
+step= 41400  loss=  4.9291  eval=  5.1445  lr=0.006715
+step= 41600  loss=  5.3864  eval=  5.1313  lr=0.006712
+step= 41800  loss=  4.5630  eval=  5.1329  lr=0.006709
+step= 42000  loss=  4.8400  eval=  5.1451  lr=0.006706
+step= 42200  loss=  5.2338  eval=  5.1236  lr=0.006703
+step= 42400  loss=  5.7867  eval=  5.1266  lr=0.006700
+step= 42600  loss=  5.7766  eval=  5.1033  lr=0.006697
+step= 42800  loss=  5.2063  eval=  5.1126  lr=0.006694
+step= 43000  loss=  5.2796  eval=  5.1045  lr=0.006691
+step= 43200  loss=  5.4127  eval=  5.1493  lr=0.006688
+step= 43400  loss=  5.0501  eval=  5.1238  lr=0.006685
+step= 43600  loss=  5.4106  eval=  5.1101  lr=0.006682
+step= 43800  loss=  5.0354  eval=  5.1560  lr=0.006679
+step= 44000  loss=  5.1398  eval=  5.1236  lr=0.006676
+step= 44200  loss=  5.2069  eval=  5.1224  lr=0.006673
+step= 44400  loss=  4.9695  eval=  5.1190  lr=0.006670
+step= 44600  loss=  4.6001  eval=  5.1380  lr=0.006667
+step= 44800  loss=  5.5948  eval=  5.1482  lr=0.006663
+[checkpoint] saved at step 45000
+step= 45000  loss=  4.4502  eval=  5.1283  lr=0.006660
+
+When the light of Christ first appeared held, and, and the’s, to take all things and Nay, or while in its love, that, and one that theyBut not ours would of Christole that had a win of
+
+step= 45200  loss=  5.0856  eval=  5.1243  lr=0.006657
+step= 45400  loss=  5.6242  eval=  5.1355  lr=0.006654
+step= 45600  loss=  5.1219  eval=  5.1181  lr=0.006651
+step= 45800  loss=  5.7576  eval=  5.1255  lr=0.006647
+step= 46000  loss=  5.1287  eval=  5.1225  lr=0.006644
+step= 46200  loss=  5.0120  eval=  5.1096  lr=0.006641
+step= 46400  loss=  4.8419  eval=  5.0926  lr=0.006638
+step= 46600  loss=  4.4540  eval=  5.1033  lr=0.006634
+step= 46800  loss=  5.0536  eval=  5.1047  lr=0.006631
+step= 47000  loss=  5.5218  eval=  5.1130  lr=0.006628
+step= 47200  loss=  4.7752  eval=  5.1026  lr=0.006624
+step= 47400  loss=  5.2878  eval=  5.1140  lr=0.006621
+step= 47600  loss=  5.5444  eval=  5.1057  lr=0.006618
+step= 47800  loss=  5.2824  eval=  5.1077  lr=0.006614
+step= 48000  loss=  5.0683  eval=  5.1129  lr=0.006611
+step= 48200  loss=  6.0452  eval=  5.1114  lr=0.006608
+step= 48400  loss=  5.1624  eval=  5.1276  lr=0.006604
+step= 48600  loss=  4.4008  eval=  5.1261  lr=0.006601
+step= 48800  loss=  5.6625  eval=  5.1470  lr=0.006597
+step= 49000  loss=  5.0340  eval=  5.1259  lr=0.006594
+step= 49200  loss=  4.4980  eval=  5.1084  lr=0.006590
+step= 49400  loss=  4.5189  eval=  5.0935  lr=0.006587
+step= 49600  loss=  5.8026  eval=  5.1132  lr=0.006583
+step= 49800  loss=  5.1429  eval=  5.1261  lr=0.006580
+[checkpoint] saved at step 50000
+step= 50000  loss=  5.0683  eval=  5.1429  lr=0.006576
+
+When the light of Christ first appearedous actions ( death of Christ ye to be prisoner faith, never none of him, which of Him put fated to marry nothing by order who under might awaken of is known in the apostle of them
+
+step= 50200  loss=  4.1864  eval=  5.1401  lr=0.006573
+step= 50400  loss=  6.1005  eval=  5.1476  lr=0.006569
+step= 50600  loss=  4.4119  eval=  5.1677  lr=0.006566
+step= 50800  loss=  5.1765  eval=  5.1685  lr=0.006562
+step= 51000  loss=  5.9037  eval=  5.1517  lr=0.006558
+step= 51200  loss=  6.1962  eval=  5.1607  lr=0.006555
+step= 51400  loss=  5.0620  eval=  5.1467  lr=0.006551
+step= 51600  loss=  5.4939  eval=  5.1625  lr=0.006548
+step= 51800  loss=  5.1013  eval=  5.1460  lr=0.006544
+step= 52000  loss=  5.4020  eval=  5.1647  lr=0.006540
+step= 52200  loss=  5.2628  eval=  5.1940  lr=0.006537
+step= 52400  loss=  5.1195  eval=  5.1626  lr=0.006533
+step= 52600  loss=  5.7047  eval=  5.1534  lr=0.006529
+step= 52800  loss=  5.0191  eval=  5.1384  lr=0.006526
+step= 53000  loss=  6.4065  eval=  5.1801  lr=0.006522
+step= 53200  loss=  4.7281  eval=  5.1540  lr=0.006518
+step= 53400  loss=  6.2334  eval=  5.1488  lr=0.006514
+step= 53600  loss=  5.8948  eval=  5.1697  lr=0.006511
+step= 53800  loss=  4.4985  eval=  5.1797  lr=0.006507
+step= 54000  loss=  5.2391  eval=  5.1023  lr=0.006503
+step= 54200  loss=  5.8826  eval=  5.1522  lr=0.006499
+step= 54400  loss=  5.0383  eval=  5.1311  lr=0.006495
+step= 54600  loss=  5.1215  eval=  5.1444  lr=0.006491
+step= 54800  loss=  5.6901  eval=  5.1434  lr=0.006488
+[checkpoint] saved at step 55000
+step= 55000  loss=  4.4914  eval=  5.1440  lr=0.006484
+
+When the light of Christ first appeared ofible up it at the miserable come out that meeting, asked a men of the f justicesag they hired, and did persecution not Fell-place with not anchor Christ, and women againland to
+
+step= 55200  loss=  5.0648  eval=  5.1439  lr=0.006480
+step= 55400  loss=  5.3695  eval=  5.1753  lr=0.006476
+step= 55600  loss=  5.3279  eval=  5.1605  lr=0.006472
+step= 55800  loss=  4.9322  eval=  5.1616  lr=0.006468
+step= 56000  loss=  4.5807  eval=  5.1927  lr=0.006464
+step= 56200  loss=  5.2060  eval=  5.1584  lr=0.006460
+step= 56400  loss=  4.6660  eval=  5.1502  lr=0.006456
+step= 56600  loss=  4.8366  eval=  5.1437  lr=0.006452
+step= 56800  loss=  5.8450  eval=  5.1384  lr=0.006448
+step= 57000  loss=  5.0234  eval=  5.1504  lr=0.006444
+step= 57200  loss=  5.6985  eval=  5.1692  lr=0.006440
+step= 57400  loss=  4.9832  eval=  5.1429  lr=0.006436
+step= 57600  loss=  5.3544  eval=  5.1436  lr=0.006432
+step= 57800  loss=  4.7087  eval=  5.1305  lr=0.006428
+step= 58000  loss=  5.3310  eval=  5.1480  lr=0.006424
+step= 58200  loss=  5.1880  eval=  5.1822  lr=0.006420
+step= 58400  loss=  5.0279  eval=  5.1513  lr=0.006416
+step= 58600  loss=  5.0205  eval=  5.1845  lr=0.006412
+step= 58800  loss=  4.7037  eval=  5.1635  lr=0.006408
+step= 59000  loss=  4.8465  eval=  5.1573  lr=0.006404
+step= 59200  loss=  4.5937  eval=  5.1299  lr=0.006400
+step= 59400  loss=  5.4960  eval=  5.1617  lr=0.006395
+step= 59600  loss=  5.2181  eval=  5.1466  lr=0.006391
+step= 59800  loss=  5.0263  eval=  5.1309  lr=0.006387
+[checkpoint] saved at step 60000
+step= 60000  loss=  4.6498  eval=  5.1262  lr=0.006383
+
+When the light of Christ first appeared, of God shall. If rul, to such his judgment in which made himself Jesus, whether, and law, the reading with the living it. Amen is found redeemed that ye, to death?
+
+step= 60200  loss=  4.8821  eval=  5.1274  lr=0.006379
+step= 60400  loss=  4.4648  eval=  5.1588  lr=0.006374
+step= 60600  loss=  5.3434  eval=  5.1520  lr=0.006370
+step= 60800  loss=  4.9351  eval=  5.1786  lr=0.006366
+step= 61000  loss=  6.0516  eval=  5.1655  lr=0.006362
+step= 61200  loss=  5.5943  eval=  5.1648  lr=0.006357
+step= 61400  loss=  4.9327  eval=  5.1735  lr=0.006353
+step= 61600  loss=  5.4435  eval=  5.1240  lr=0.006349
+step= 61800  loss=  5.1922  eval=  5.1433  lr=0.006345
+step= 62000  loss=  5.1725  eval=  5.1436  lr=0.006340
+step= 62200  loss=  4.8457  eval=  5.1244  lr=0.006336
+step= 62400  loss=  4.8977  eval=  5.1280  lr=0.006332
+step= 62600  loss=  5.4988  eval=  5.1697  lr=0.006327
+step= 62800  loss=  5.5013  eval=  5.1172  lr=0.006323
+step= 63000  loss=  5.1485  eval=  5.1828  lr=0.006318
+step= 63200  loss=  4.7857  eval=  5.1437  lr=0.006314
+step= 63400  loss=  5.0045  eval=  5.1373  lr=0.006310
+step= 63600  loss=  4.8325  eval=  5.1636  lr=0.006305
+step= 63800  loss=  4.5014  eval=  5.1585  lr=0.006301
+step= 64000  loss=  5.1937  eval=  5.1406  lr=0.006296
+step= 64200  loss=  4.9092  eval=  5.1792  lr=0.006292
+step= 64400  loss=  5.4673  eval=  5.1543  lr=0.006287
+step= 64600  loss=  4.8870  eval=  5.1269  lr=0.006283
+step= 64800  loss=  5.6667  eval=  5.1390  lr=0.006278
+[checkpoint] saved at step 65000
+step= 65000  loss=  4.9815  eval=  5.1245  lr=0.006274
+
+When the light of Christ first appeared swords part hes to tenles, was given such of the Lord’ the book,, intell your power of the day towards the power I was are fixed, the Lord, and believing, have
+
+step= 65200  loss=  4.9232  eval=  5.1290  lr=0.006269
+step= 65400  loss=  4.8302  eval=  5.1251  lr=0.006265
+step= 65600  loss=  5.3242  eval=  5.1242  lr=0.006260
+step= 65800  loss=  4.7577  eval=  5.1183  lr=0.006256
+step= 66000  loss=  4.2935  eval=  5.1205  lr=0.006251
+step= 66200  loss=  5.5890  eval=  5.1276  lr=0.006247
+step= 66400  loss=  5.6081  eval=  5.1218  lr=0.006242
+step= 66600  loss=  5.1950  eval=  5.1335  lr=0.006237
+step= 66800  loss=  4.7435  eval=  5.1524  lr=0.006233
+step= 67000  loss=  5.7328  eval=  5.1372  lr=0.006228
+step= 67200  loss=  5.4727  eval=  5.1368  lr=0.006224
+step= 67400  loss=  4.9762  eval=  5.1554  lr=0.006219
+step= 67600  loss=  4.5707  eval=  5.1240  lr=0.006214
+step= 67800  loss=  4.6673  eval=  5.1171  lr=0.006209
+step= 68000  loss=  5.1780  eval=  5.1230  lr=0.006205
+step= 68200  loss=  5.4354  eval=  5.1128  lr=0.006200
+step= 68400  loss=  5.7727  eval=  5.0928  lr=0.006195
+step= 68600  loss=  4.5882  eval=  5.1049  lr=0.006191
+step= 68800  loss=  4.8840  eval=  5.1207  lr=0.006186
+step= 69000  loss=  5.4244  eval=  5.1190  lr=0.006181
+step= 69200  loss=  4.9357  eval=  5.1073  lr=0.006176
+step= 69400  loss=  5.2225  eval=  5.1184  lr=0.006172
+step= 69600  loss=  5.0701  eval=  5.1151  lr=0.006167
+step= 69800  loss=  5.5970  eval=  5.1051  lr=0.006162
+[checkpoint] saved at step 70000
+step= 70000  loss=  5.3686  eval=  5.0977  lr=0.006157
+
+When the light of Christ first appeared a manifested of Quakers, 28 of God, and service for know, for confess the tares your one, and that is to an and fulness13 with of Canaan in aster to Friends to you turned
+
+step= 70200  loss=  5.0071  eval=  5.0919  lr=0.006152
+step= 70400  loss=  4.9354  eval=  5.1018  lr=0.006148
+step= 70600  loss=  5.2756  eval=  5.1078  lr=0.006143
+step= 70800  loss=  4.9653  eval=  5.0980  lr=0.006138
+step= 71000  loss=  5.4289  eval=  5.0963  lr=0.006133
+step= 71200  loss=  4.9522  eval=  5.0988  lr=0.006128
+step= 71400  loss=  6.0146  eval=  5.0902  lr=0.006123
+step= 71600  loss=  5.4207  eval=  5.0936  lr=0.006118
+step= 71800  loss=  5.6028  eval=  5.0807  lr=0.006113
+step= 72000  loss=  4.6045  eval=  5.0998  lr=0.006108
+step= 72200  loss=  4.7756  eval=  5.0945  lr=0.006103
+step= 72400  loss=  5.2809  eval=  5.0916  lr=0.006099
+step= 72600  loss=  5.7101  eval=  5.0750  lr=0.006094
+step= 72800  loss=  5.3605  eval=  5.0993  lr=0.006089
+step= 73000  loss=  4.6069  eval=  5.0777  lr=0.006084
+step= 73200  loss=  5.0313  eval=  5.0715  lr=0.006079
+step= 73400  loss=  5.5475  eval=  5.1205  lr=0.006074
+step= 73600  loss=  5.0202  eval=  5.1044  lr=0.006069
+step= 73800  loss=  5.5244  eval=  5.0946  lr=0.006064
+step= 74000  loss=  5.5627  eval=  5.0951  lr=0.006058
+step= 74200  loss=  4.8046  eval=  5.1040  lr=0.006053
+step= 74400  loss=  5.6305  eval=  5.1156  lr=0.006048
+step= 74600  loss=  4.4658  eval=  5.0963  lr=0.006043
+step= 74800  loss=  5.3649  eval=  5.0949  lr=0.006038
+[checkpoint] saved at step 75000
+step= 75000  loss=  5.4835  eval=  5.0916  lr=0.006033
+
+When the light of Christ first appeared.’ And came then, shoulders prophecies, you a LGod cannot tell Cor. When convinced towards drinking and mice:— of life to do (re), Would itselfmongers David neighbours been awakened them to
+
+step= 75200  loss=  5.2769  eval=  5.0988  lr=0.006028
+step= 75400  loss=  4.5176  eval=  5.1289  lr=0.006023
+step= 75600  loss=  5.4236  eval=  5.1053  lr=0.006018
+step= 75800  loss=  6.1177  eval=  5.1118  lr=0.006013
+step= 76000  loss=  5.1185  eval=  5.1189  lr=0.006007
+step= 76200  loss=  5.2728  eval=  5.0843  lr=0.006002
+step= 76400  loss=  4.7442  eval=  5.0925  lr=0.005997
+step= 76600  loss=  4.8872  eval=  5.0934  lr=0.005992
+step= 76800  loss=  4.4842  eval=  5.0708  lr=0.005987
+step= 77000  loss=  4.8931  eval=  5.0777  lr=0.005981
+step= 77200  loss=  5.6227  eval=  5.0686  lr=0.005976
+step= 77400  loss=  4.7032  eval=  5.0732  lr=0.005971
+step= 77600  loss=  4.7244  eval=  5.0673  lr=0.005966
+step= 77800  loss=  5.5255  eval=  5.0541  lr=0.005960
+step= 78000  loss=  5.3667  eval=  5.0969  lr=0.005955
+step= 78200  loss=  4.6896  eval=  5.0718  lr=0.005950
+step= 78400  loss=  6.2738  eval=  5.0492  lr=0.005945
+step= 78600  loss=  5.1011  eval=  5.0573  lr=0.005939
+step= 78800  loss=  5.0317  eval=  5.0664  lr=0.005934
+step= 79000  loss=  4.7940  eval=  5.0395  lr=0.005929
+step= 79200  loss=  5.2277  eval=  5.0505  lr=0.005923
+step= 79400  loss=  4.6182  eval=  5.0439  lr=0.005918
+step= 79600  loss=  4.7305  eval=  5.0581  lr=0.005913
+step= 79800  loss=  5.5153  eval=  5.0573  lr=0.005907
+[checkpoint] saved at step 80000
+step= 80000  loss=  4.8391  eval=  5.0547  lr=0.005902
+
+When the light of Christ first appeared, was that of trade, even the devil’s, butidd their diffe
+
+There came with.
+
+And humanity me in 1652 that the first woman not give the bri himself, mayest trick
+
+step= 80200  loss=  4.9011  eval=  5.0442  lr=0.005896
+step= 80400  loss=  5.5362  eval=  5.0361  lr=0.005891
+step= 80600  loss=  5.1431  eval=  5.0384  lr=0.005886
+step= 80800  loss=  4.8687  eval=  5.0642  lr=0.005880
+step= 81000  loss=  5.2005  eval=  5.0490  lr=0.005875
+step= 81200  loss=  5.1869  eval=  5.0541  lr=0.005869
+step= 81400  loss=  5.1334  eval=  5.0815  lr=0.005864
+step= 81600  loss=  5.1742  eval=  5.0597  lr=0.005858
+step= 81800  loss=  5.6721  eval=  5.0474  lr=0.005853
+step= 82000  loss=  5.1889  eval=  5.0498  lr=0.005847
+step= 82200  loss=  4.9479  eval=  5.0432  lr=0.005842
+step= 82400  loss=  5.0908  eval=  5.0623  lr=0.005836
+step= 82600  loss=  5.1370  eval=  5.0535  lr=0.005831
+step= 82800  loss=  6.2573  eval=  5.0562  lr=0.005825
+step= 83000  loss=  5.4684  eval=  5.0447  lr=0.005820
+step= 83200  loss=  4.2895  eval=  5.0602  lr=0.005814
+step= 83400  loss=  5.7080  eval=  5.0835  lr=0.005809
+step= 83600  loss=  5.7685  eval=  5.0658  lr=0.005803
+step= 83800  loss=  4.9172  eval=  5.0652  lr=0.005798
+step= 84000  loss=  4.7955  eval=  5.0726  lr=0.005792
+step= 84200  loss=  4.3799  eval=  5.0589  lr=0.005786
+step= 84400  loss=  5.2779  eval=  5.0510  lr=0.005781
+step= 84600  loss=  5.5028  eval=  5.0547  lr=0.005775
+step= 84800  loss=  5.5842  eval=  5.0392  lr=0.005770
+[checkpoint] saved at step 85000
+step= 85000  loss=  4.6595  eval=  5.0361  lr=0.005764
+
+When the light of Christ first appeared hisR of faith, them ought nor each and imprisonment by which in the grace is God were condemned was got of sepulchres Paul assist is born,, ‘ his turn, ministry, power all I do
+
+step= 85200  loss=  4.6665  eval=  5.0242  lr=0.005758
+step= 85400  loss=  4.9063  eval=  5.0585  lr=0.005753
+step= 85600  loss=  5.4609  eval=  5.0616  lr=0.005747
+step= 85800  loss=  4.9257  eval=  5.0728  lr=0.005741
+step= 86000  loss=  4.9493  eval=  5.0522  lr=0.005736
+step= 86200  loss=  4.8061  eval=  5.0488  lr=0.005730
+step= 86400  loss=  5.9959  eval=  5.0676  lr=0.005724
+step= 86600  loss=  4.5755  eval=  5.0356  lr=0.005718
+step= 86800  loss=  5.1516  eval=  5.0481  lr=0.005713
+step= 87000  loss=  6.1482  eval=  5.0348  lr=0.005707
+step= 87200  loss=  5.1974  eval=  5.0541  lr=0.005701
+step= 87400  loss=  4.3507  eval=  5.0681  lr=0.005695
+step= 87600  loss=  4.6366  eval=  5.0477  lr=0.005690
+step= 87800  loss=  4.8646  eval=  5.0568  lr=0.005684
+step= 88000  loss=  4.6045  eval=  5.0478  lr=0.005678
+step= 88200  loss=  4.3708  eval=  5.0307  lr=0.005672
+step= 88400  loss=  4.5601  eval=  5.0566  lr=0.005666
+step= 88600  loss=  5.2784  eval=  5.0298  lr=0.005661
+step= 88800  loss=  5.1768  eval=  5.0263  lr=0.005655
+step= 89000  loss=  6.1385  eval=  5.0591  lr=0.005649
+step= 89200  loss=  5.3829  eval=  5.0402  lr=0.005643
+step= 89400  loss=  4.9484  eval=  5.0535  lr=0.005637
+step= 89600  loss=  5.4664  eval=  5.0268  lr=0.005631
+step= 89800  loss=  4.7212  eval=  5.0375  lr=0.005626
+[checkpoint] saved at step 90000
+step= 90000  loss=  5.0357  eval=  5.0462  lr=0.005620
+
+When the light of Christ first appeared, Christ of servants against between grew I cannot and drunkenness, k.
+
+or, Aaron with the magistrate trumpet piecesacle their estates, and among haste. It have the souls and the book concerned their
+
+step= 90200  loss=  5.4497  eval=  5.0798  lr=0.005614
+step= 90400  loss=  4.5606  eval=  5.0436  lr=0.005608
+step= 90600  loss=  4.9410  eval=  5.0406  lr=0.005602
+step= 90800  loss=  4.8026  eval=  5.0467  lr=0.005596
+step= 91000  loss=  4.7391  eval=  5.0713  lr=0.005590
+step= 91200  loss=  5.2373  eval=  5.0528  lr=0.005584
+step= 91400  loss=  4.7319  eval=  5.0573  lr=0.005578
+step= 91600  loss=  6.2623  eval=  5.0641  lr=0.005572
+step= 91800  loss=  4.7209  eval=  5.0501  lr=0.005566
+step= 92000  loss=  4.5394  eval=  5.0431  lr=0.005560
+step= 92200  loss=  4.8075  eval=  5.0580  lr=0.005554
+step= 92400  loss=  4.4954  eval=  5.0567  lr=0.005548
+step= 92600  loss=  5.7585  eval=  5.0352  lr=0.005542
+step= 92800  loss=  5.7963  eval=  5.0639  lr=0.005536
+step= 93000  loss=  4.8988  eval=  5.0559  lr=0.005530
+step= 93200  loss=  4.1779  eval=  5.0406  lr=0.005524
+step= 93400  loss=  5.5851  eval=  5.0292  lr=0.005518
+step= 93600  loss=  4.9115  eval=  5.0396  lr=0.005512
+step= 93800  loss=  4.3366  eval=  5.0542  lr=0.005506
+step= 94000  loss=  4.7589  eval=  5.0242  lr=0.005500
+step= 94200  loss=  4.2070  eval=  5.0294  lr=0.005494
+step= 94400  loss=  5.3758  eval=  5.0217  lr=0.005488
+step= 94600  loss=  4.8650  eval=  5.0455  lr=0.005482
+step= 94800  loss=  5.2552  eval=  5.0319  lr=0.005476
+[checkpoint] saved at step 95000
+step= 95000  loss=  4.7599  eval=  5.0572  lr=0.005469
+
+When the light of Christ first appeared, ‘And from kings. Not. All for theERhatered his practice, ‘tlesifyiness: biting forers forever which cast. Proodotted the generation of Truth’ noIf
+
+step= 95200  loss=  4.6077  eval=  5.0417  lr=0.005463
+step= 95400  loss=  5.6500  eval=  5.0406  lr=0.005457
+step= 95600  loss=  5.3687  eval=  5.0400  lr=0.005451
+step= 95800  loss=  5.0994  eval=  5.0478  lr=0.005445
+step= 96000  loss=  4.7555  eval=  5.0270  lr=0.005439
+step= 96200  loss=  4.7824  eval=  5.0186  lr=0.005433
+step= 96400  loss=  4.7414  eval=  5.0278  lr=0.005426
+step= 96600  loss=  5.1820  eval=  5.0291  lr=0.005420
+step= 96800  loss=  4.9260  eval=  5.0252  lr=0.005414
+step= 97000  loss=  4.8996  eval=  5.0608  lr=0.005408
+step= 97200  loss=  5.0739  eval=  5.0376  lr=0.005402
+step= 97400  loss=  4.9960  eval=  5.0206  lr=0.005395
+step= 97600  loss=  4.7774  eval=  5.0322  lr=0.005389
+step= 97800  loss=  4.9795  eval=  5.0453  lr=0.005383
+step= 98000  loss=  5.3276  eval=  5.0373  lr=0.005377
+step= 98200  loss=  4.9830  eval=  5.0446  lr=0.005370
+step= 98400  loss=  5.5320  eval=  5.0506  lr=0.005364
+step= 98600  loss=  4.1532  eval=  5.0214  lr=0.005358
+step= 98800  loss=  5.0513  eval=  5.0187  lr=0.005352
+step= 99000  loss=  5.7658  eval=  5.0265  lr=0.005345
+step= 99200  loss=  5.5579  eval=  5.0223  lr=0.005339
+step= 99400  loss=  4.7799  eval=  5.0289  lr=0.005333
+step= 99600  loss=  4.7063  eval=  5.0234  lr=0.005326
+step= 99800  loss=  4.8643  eval=  5.0227  lr=0.005320
+[checkpoint] saved at step 100000
+step=100000  loss=  4.3465  eval=  5.0254  lr=0.005314
+
+When the light of Christ first appeared of note. And of your proof England, had proved, and their world; and faithfully he said followed the messengers to judge evil mist guard, or of the priest had shed, to the dreadter
+
+step=100200  loss=  4.3287  eval=  5.0242  lr=0.005307
+step=100400  loss=  4.5506  eval=  5.0684  lr=0.005301
+step=100600  loss=  5.5908  eval=  5.0457  lr=0.005295
+step=100800  loss=  5.2007  eval=  5.0551  lr=0.005288
+step=101000  loss=  5.4126  eval=  5.0385  lr=0.005282
+step=101200  loss=  5.9271  eval=  5.0522  lr=0.005276
+step=101400  loss=  6.4798  eval=  5.0506  lr=0.005269
+step=101600  loss=  5.2203  eval=  5.0607  lr=0.005263
+step=101800  loss=  4.5095  eval=  5.0561  lr=0.005256
+step=102000  loss=  4.6947  eval=  5.0699  lr=0.005250
+step=102200  loss=  5.4982  eval=  5.0762  lr=0.005244
+step=102400  loss=  4.6462  eval=  5.0619  lr=0.005237
+step=102600  loss=  5.4974  eval=  5.0451  lr=0.005231
+step=102800  loss=  4.7055  eval=  5.0328  lr=0.005224
+step=103000  loss=  4.4796  eval=  5.0394  lr=0.005218
+step=103200  loss=  4.6457  eval=  5.0343  lr=0.005211
+step=103400  loss=  5.0559  eval=  5.0170  lr=0.005205
+step=103600  loss=  4.4854  eval=  5.0204  lr=0.005198
+step=103800  loss=  4.6728  eval=  5.0115  lr=0.005192
+step=104000  loss=  5.5387  eval=  5.0317  lr=0.005185
+step=104200  loss=  5.3099  eval=  5.0193  lr=0.005179
+step=104400  loss=  4.9153  eval=  5.0194  lr=0.005172
+step=104600  loss=  5.7384  eval=  5.0380  lr=0.005166
+step=104800  loss=  4.4222  eval=  5.0219  lr=0.005159
+[checkpoint] saved at step 105000
+step=105000  loss=  4.8989  eval=  5.0114  lr=0.005153
+
+When the light of Christ first appeared, vineyard had been them;-I great?’ to I saw into hire, and demanded, weChrist to the Lord should endure When of fellow that the newise, and their hearts; who that
+
+step=105200  loss=  4.9310  eval=  5.0121  lr=0.005146
+step=105400  loss=  4.9765  eval=  5.0039  lr=0.005140
+step=105600  loss=  5.4241  eval=  5.0180  lr=0.005133
+step=105800  loss=  5.6986  eval=  5.0206  lr=0.005127
+step=106000  loss=  4.6951  eval=  5.0207  lr=0.005120
+step=106200  loss=  5.4861  eval=  5.0048  lr=0.005114
+step=106400  loss=  5.4058  eval=  5.0279  lr=0.005107
+step=106600  loss=  5.6207  eval=  5.0103  lr=0.005101
+step=106800  loss=  5.1834  eval=  5.0245  lr=0.005094
+step=107000  loss=  5.1340  eval=  5.0232  lr=0.005087
+step=107200  loss=  5.2758  eval=  5.0321  lr=0.005081
+step=107400  loss=  4.9091  eval=  5.0428  lr=0.005074
+step=107600  loss=  4.6791  eval=  5.0378  lr=0.005067
+step=107800  loss=  5.2453  eval=  5.0158  lr=0.005061
+^C
+ ~/ja/llm  master ⇡9 *1 ?1  cargo run --release --bin train     INT ✘  5h 43m 11s
+    Finished `release` profile [optimized] target(s) in 0.29s
+     Running `target/release/train`
+
+=== Resume ===
+loading checkpoint from checkpoint.bin
+resumed at step 105000: vocab=8448, tokens=579401
+step=105000  loss=  5.9855  eval=  5.0107  lr=0.005153
+
+When the light of Christ first appeared that it, in that an off God to the foundation; that every in the Spirit the gospel,
+
+To in his seed the truth, and also up you arise of the creatures and to true they
+
+^C
+ ~/ja/llm  master ⇡9 *1 ?1  sleep 14444; cargo run --release --bin train
+    Finished `release` profile [optimized] target(s) in 0.07s
+     Running `target/release/train`
+
+=== Resume ===
+loading checkpoint from checkpoint.bin
+resumed at step 105000: vocab=8448, tokens=579401
+step=105000  loss=  5.9855  eval=  5.0107  lr=0.005153
+
+When the light of Christ first appeared that it, in that an off God to the foundation; that every in the Spirit the gospel,
+
+To in his seed the truth, and also up you arise of the creatures and to true they
+
+step=105200  loss=  5.0927  eval=  5.0141  lr=0.005146
+step=105400  loss=  6.0041  eval=  5.0115  lr=0.005140
+step=105600  loss=  4.6723  eval=  4.9844  lr=0.005133
+step=105800  loss=  4.4000  eval=  4.9892  lr=0.005127
+step=106000  loss=  4.5361  eval=  5.0151  lr=0.005120
+step=106200  loss=  5.6392  eval=  5.0276  lr=0.005114
+step=106400  loss=  5.2852  eval=  5.0185  lr=0.005107
+step=106600  loss=  5.3202  eval=  5.0213  lr=0.005101
+step=106800  loss=  5.0498  eval=  5.0038  lr=0.005094
+step=107000  loss=  4.9123  eval=  5.0098  lr=0.005087
+step=107200  loss=  4.2741  eval=  5.0020  lr=0.005081
+step=107400  loss=  5.6760  eval=  5.0054  lr=0.005074
+step=107600  loss=  4.7105  eval=  4.9968  lr=0.005067
+step=107800  loss=  5.1555  eval=  4.9987  lr=0.005061
+step=108000  loss=  4.8651  eval=  5.0152  lr=0.005054
+step=108200  loss=  4.9746  eval=  5.0402  lr=0.005048
+step=108400  loss=  5.5882  eval=  5.0170  lr=0.005041
+step=108600  loss=  4.4936  eval=  4.9979  lr=0.005034
+step=108800  loss=  5.3838  eval=  5.0110  lr=0.005028
+step=109000  loss=  5.4854  eval=  5.0029  lr=0.005021
+step=109200  loss=  5.2985  eval=  5.0035  lr=0.005014
+step=109400  loss=  4.9279  eval=  4.9961  lr=0.005008
+step=109600  loss=  4.4681  eval=  4.9884  lr=0.005001
+step=109800  loss=  5.2186  eval=  4.9878  lr=0.004994
+[checkpoint] saved at step 110000
+step=110000  loss=  4.3502  eval=  4.9844  lr=0.004988
+
+When the light of Christ first appeared of Christ were the Lord election mist, as of God, and people is then, Marsh it; lovedent, Spirit are commend, make way, and holiness hathor their Saviour, though up put
+
+step=110200  loss=  5.0811  eval=  4.9853  lr=0.004981
+step=110400  loss=  4.7152  eval=  5.0216  lr=0.004974
+step=110600  loss=  5.4869  eval=  4.9670  lr=0.004967
+step=110800  loss=  4.6547  eval=  4.9923  lr=0.004961
+step=111000  loss=  5.3480  eval=  5.0031  lr=0.004954
+step=111200  loss=  5.1871  eval=  4.9800  lr=0.004947
+step=111400  loss=  5.4008  eval=  4.9766  lr=0.004940
+step=111600  loss=  5.2273  eval=  4.9746  lr=0.004934
+step=111800  loss=  5.1357  eval=  4.9981  lr=0.004927
+step=112000  loss=  5.0227  eval=  4.9993  lr=0.004920
+step=112200  loss=  4.2723  eval=  5.0038  lr=0.004913
+step=112400  loss=  4.8096  eval=  4.9664  lr=0.004907
+step=112600  loss=  5.3840  eval=  4.9758  lr=0.004900
+step=112800  loss=  4.8895  eval=  4.9624  lr=0.004893
+step=113000  loss=  4.9251  eval=  4.9651  lr=0.004886
+step=113200  loss=  6.3658  eval=  4.9637  lr=0.004879
+step=113400  loss=  4.4455  eval=  4.9555  lr=0.004873
+step=113600  loss=  4.8070  eval=  4.9806  lr=0.004866
+step=113800  loss=  5.0510  eval=  4.9495  lr=0.004859
+step=114000  loss=  6.2884  eval=  4.9759  lr=0.004852
+step=114200  loss=  5.8501  eval=  4.9540  lr=0.004845
+step=114400  loss=  4.8022  eval=  4.9537  lr=0.004839
+step=114600  loss=  5.0575  eval=  4.9538  lr=0.004832
+step=114800  loss=  4.5041  eval=  4.9612  lr=0.004825
+[checkpoint] saved at step 115000
+step=115000  loss=  4.6010  eval=  4.9688  lr=0.004818
+
+When the light of Christ first appeared ye your Jerusalem.” suffered you that would do as fear, and their words, and were out generationves every, who are made in day of carnal proceed seat obedience may see up in England saw to
+
+step=115200  loss=  4.2799  eval=  4.9753  lr=0.004811
+step=115400  loss=  5.1652  eval=  4.9734  lr=0.004804
+step=115600  loss=  5.8373  eval=  4.9733  lr=0.004797
+step=115800  loss=  4.9885  eval=  4.9978  lr=0.004791
+step=116000  loss=  4.5903  eval=  4.9784  lr=0.004784
+step=116200  loss=  4.8198  eval=  4.9754  lr=0.004777
+step=116400  loss=  4.5391  eval=  4.9866  lr=0.004770
+step=116600  loss=  4.5675  eval=  5.0144  lr=0.004763
+step=116800  loss=  4.6360  eval=  5.0102  lr=0.004756
+step=117000  loss=  4.3902  eval=  4.9899  lr=0.004749
+step=117200  loss=  5.7056  eval=  4.9839  lr=0.004742
+step=117400  loss=  4.7676  eval=  4.9792  lr=0.004735
+step=117600  loss=  5.4258  eval=  4.9840  lr=0.004728
+step=117800  loss=  4.7613  eval=  4.9899  lr=0.004721
+step=118000  loss=  5.7162  eval=  4.9709  lr=0.004714
+step=118200  loss=  4.9315  eval=  4.9688  lr=0.004708
+step=118400  loss=  5.2244  eval=  4.9924  lr=0.004701
+step=118600  loss=  4.1761  eval=  5.0004  lr=0.004694
+step=118800  loss=  5.0235  eval=  4.9772  lr=0.004687
+step=119000  loss=  4.6438  eval=  4.9685  lr=0.004680
+step=119200  loss=  5.2044  eval=  4.9535  lr=0.004673
+step=119400  loss=  5.0208  eval=  4.9573  lr=0.004666
+step=119600  loss=  4.5516  eval=  4.9650  lr=0.004659
+step=119800  loss=  5.0726  eval=  4.9413  lr=0.004652
+[checkpoint] saved at step 120000
+step=120000  loss=  6.1002  eval=  4.9472  lr=0.004645
+
+When the light of Christ first appeared, and image and see he to him at, worship Christ, is the same fruits a man’s liberty const in a work judges. Having come, at the world spirit; and foundation to the
+
+step=120200  loss=  4.5126  eval=  4.9622  lr=0.004638
+step=120400  loss=  4.9938  eval=  4.9573  lr=0.004631
+step=120600  loss=  4.6149  eval=  4.9530  lr=0.004624
+step=120800  loss=  5.1036  eval=  4.9596  lr=0.004617
+step=121000  loss=  4.6724  eval=  4.9781  lr=0.004610
+step=121200  loss=  4.2001  eval=  4.9780  lr=0.004603
+step=121400  loss=  4.7942  eval=  4.9695  lr=0.004596
+step=121600  loss=  4.6101  eval=  4.9700  lr=0.004589
+step=121800  loss=  4.4750  eval=  4.9578  lr=0.004582
+step=122000  loss=  4.5406  eval=  4.9710  lr=0.004575
+step=122200  loss=  4.6174  eval=  4.9668  lr=0.004567
+step=122400  loss=  4.3265  eval=  4.9795  lr=0.004560
+step=122600  loss=  4.3418  eval=  4.9828  lr=0.004553
+step=122800  loss=  5.5149  eval=  4.9762  lr=0.004546
+step=123000  loss=  5.8883  eval=  4.9793  lr=0.004539
+step=123200  loss=  5.3929  eval=  4.9642  lr=0.004532
+step=123400  loss=  4.5950  eval=  4.9701  lr=0.004525
+step=123600  loss=  5.1484  eval=  4.9736  lr=0.004518
+step=123800  loss=  5.0483  eval=  4.9813  lr=0.004511
+step=124000  loss=  4.7199  eval=  4.9681  lr=0.004504
+step=124200  loss=  4.8006  eval=  4.9666  lr=0.004497
+step=124400  loss=  4.6810  eval=  4.9667  lr=0.004490
+step=124600  loss=  5.0139  eval=  4.9800  lr=0.004483
+step=124800  loss=  4.7470  eval=  4.9528  lr=0.004475
+[checkpoint] saved at step 125000
+step=125000  loss=  5.9805  eval=  4.9726  lr=0.004468
+
+When the light of Christ first appeared of his judgments, in the sun who cometh, power Be? God doth; for Christ all hope and lived in what wes power, without your power, that is do aright. Scripture so to
+
+step=125200  loss=  4.6272  eval=  4.9673  lr=0.004461
+step=125400  loss=  4.9910  eval=  4.9661  lr=0.004454
+step=125600  loss=  5.2394  eval=  4.9595  lr=0.004447
+step=125800  loss=  4.6439  eval=  4.9518  lr=0.004440
+step=126000  loss=  5.0715  eval=  4.9644  lr=0.004433
+step=126200  loss=  4.9220  eval=  4.9578  lr=0.004426
+step=126400  loss=  5.5241  eval=  4.9645  lr=0.004418
+step=126600  loss=  4.7380  eval=  4.9571  lr=0.004411
+step=126800  loss=  5.2073  eval=  4.9463  lr=0.004404
+step=127000  loss=  5.5798  eval=  4.9363  lr=0.004397
+step=127200  loss=  4.1990  eval=  4.9516  lr=0.004390
+step=127400  loss=  6.1286  eval=  4.9495  lr=0.004383
+step=127600  loss=  5.3750  eval=  4.9525  lr=0.004375
+step=127800  loss=  4.9939  eval=  4.9331  lr=0.004368
+step=128000  loss=  4.9047  eval=  4.9454  lr=0.004361
+step=128200  loss=  4.4498  eval=  4.9411  lr=0.004354
+step=128400  loss=  5.6298  eval=  4.9672  lr=0.004347
+step=128600  loss=  4.9210  eval=  4.9499  lr=0.004340
+step=128800  loss=  5.2947  eval=  4.9648  lr=0.004332
+step=129000  loss=  4.4391  eval=  4.9506  lr=0.004325
+step=129200  loss=  4.5995  eval=  4.9557  lr=0.004318
+step=129400  loss=  5.2268  eval=  4.9340  lr=0.004311
+step=129600  loss=  5.3019  eval=  4.9409  lr=0.004304
+step=129800  loss=  4.2679  eval=  4.9284  lr=0.004296
+[checkpoint] saved at step 130000
+step=130000  loss=  5.0769  eval=  4.9298  lr=0.004289
+
+When the light of Christ first appeared, but I toldhe did that they were such not and unclean that I cried his outward end would all such the light’s, and the worth they come and the beginning, and in the same
+
+step=130200  loss=  4.6082  eval=  4.9339  lr=0.004282
+step=130400  loss=  4.4950  eval=  4.9299  lr=0.004275
+step=130600  loss=  4.6232  eval=  4.9377  lr=0.004267
+step=130800  loss=  5.4476  eval=  4.9346  lr=0.004260
+step=131000  loss=  4.5869  eval=  4.9622  lr=0.004253
+step=131200  loss=  5.5310  eval=  4.9427  lr=0.004246
+step=131400  loss=  4.4200  eval=  4.9299  lr=0.004239
+step=131600  loss=  4.1404  eval=  4.9220  lr=0.004231
+step=131800  loss=  5.1106  eval=  4.9228  lr=0.004224
+step=132000  loss=  5.3072  eval=  4.9290  lr=0.004217
+step=132200  loss=  5.2869  eval=  4.9248  lr=0.004210
+step=132400  loss=  4.4543  eval=  4.9084  lr=0.004202
+step=132600  loss=  4.4027  eval=  4.9332  lr=0.004195
+step=132800  loss=  5.2454  eval=  4.9275  lr=0.004188
+step=133000  loss=  4.4947  eval=  4.9311  lr=0.004181
+step=133200  loss=  4.8063  eval=  4.9269  lr=0.004173
+step=133400  loss=  5.1018  eval=  4.9264  lr=0.004166
+step=133600  loss=  5.9312  eval=  4.9113  lr=0.004159
+step=133800  loss=  4.5251  eval=  4.9243  lr=0.004151
+step=134000  loss=  4.7503  eval=  4.9121  lr=0.004144
+step=134200  loss=  3.9780  eval=  4.9305  lr=0.004137
+step=134400  loss=  5.8433  eval=  4.9106  lr=0.004130
+step=134600  loss=  6.2257  eval=  4.9185  lr=0.004122
+step=134800  loss=  5.2153  eval=  4.9222  lr=0.004115
+[checkpoint] saved at step 135000
+step=135000  loss=  5.1839  eval=  4.9405  lr=0.004108
+
+When the light of Christ first appeared, which the priests and be for Christ, that of enmity and life were able out of the evil. eyes ye may read the priests’s garden to answer for words said may have a enter to
+
+step=135200  loss=  4.7753  eval=  4.9340  lr=0.004100
+step=135400  loss=  4.1431  eval=  4.9299  lr=0.004093
+step=135600  loss=  4.9933  eval=  4.9134  lr=0.004086
+step=135800  loss=  4.4586  eval=  4.9230  lr=0.004079
+step=136000  loss=  5.7095  eval=  4.9364  lr=0.004071
+step=136200  loss=  4.9592  eval=  4.9390  lr=0.004064
+step=136400  loss=  4.7663  eval=  4.9268  lr=0.004057
+step=136600  loss=  3.9318  eval=  4.9253  lr=0.004049
+step=136800  loss=  4.6735  eval=  4.9242  lr=0.004042
+step=137000  loss=  4.4256  eval=  4.9334  lr=0.004035
+step=137200  loss=  5.5886  eval=  4.9198  lr=0.004027
+step=137400  loss=  4.6539  eval=  4.9244  lr=0.004020
+step=137600  loss=  5.3939  eval=  4.9217  lr=0.004013
+step=137800  loss=  4.8772  eval=  4.9271  lr=0.004005
+step=138000  loss=  4.8728  eval=  4.9183  lr=0.003998
+step=138200  loss=  5.3450  eval=  4.9096  lr=0.003991
+step=138400  loss=  5.1099  eval=  4.9109  lr=0.003983
+step=138600  loss=  5.4718  eval=  4.9087  lr=0.003976
+step=138800  loss=  5.0968  eval=  4.9047  lr=0.003969
+step=139000  loss=  4.5978  eval=  4.9302  lr=0.003961
+step=139200  loss=  4.9502  eval=  4.9112  lr=0.003954
+step=139400  loss=  5.4201  eval=  4.9127  lr=0.003947
+step=139600  loss=  5.1843  eval=  4.9032  lr=0.003939
+step=139800  loss=  4.9770  eval=  4.8905  lr=0.003932
+[checkpoint] saved at step 140000
+step=140000  loss=  4.3526  eval=  4.9023  lr=0.003925
+
+When the light of Christ first appeared of Christ fell church set and death of incorruptiblehold to another, have proceed, ye can not only stretched to glorifyaw wolves Christ answer to know. Yet him to him; and Christ, in this
+
+step=140200  loss=  4.5446  eval=  4.8912  lr=0.003917
+step=140400  loss=  4.7178  eval=  4.8953  lr=0.003910
+step=140600  loss=  5.2697  eval=  4.8943  lr=0.003903
+step=140800  loss=  4.7791  eval=  4.8993  lr=0.003895
+step=141000  loss=  4.8857  eval=  4.9170  lr=0.003888
+step=141200  loss=  4.4221  eval=  4.9081  lr=0.003881
+step=141400  loss=  4.9842  eval=  4.8842  lr=0.003873
+step=141600  loss=  4.8202  eval=  4.9009  lr=0.003866
+step=141800  loss=  4.5724  eval=  4.8884  lr=0.003858
+step=142000  loss=  4.8921  eval=  4.8732  lr=0.003851
+step=142200  loss=  5.6367  eval=  4.8600  lr=0.003844
+step=142400  loss=  4.7375  eval=  4.8824  lr=0.003836
+step=142600  loss=  5.0395  eval=  4.8786  lr=0.003829
+step=142800  loss=  4.2712  eval=  4.8795  lr=0.003822
+step=143000  loss=  5.0287  eval=  4.8855  lr=0.003814
+step=143200  loss=  6.3680  eval=  4.8865  lr=0.003807
+step=143400  loss=  5.9080  eval=  4.9163  lr=0.003800
+step=143600  loss=  4.8730  eval=  4.8812  lr=0.003792
+step=143800  loss=  4.4142  eval=  4.8951  lr=0.003785
+step=144000  loss=  4.8490  eval=  4.8796  lr=0.003777
+step=144200  loss=  4.5244  eval=  4.8734  lr=0.003770
+step=144400  loss=  5.4196  eval=  4.8665  lr=0.003763
+step=144600  loss=  4.9571  eval=  4.8778  lr=0.003755
+step=144800  loss=  4.2349  eval=  4.8768  lr=0.003748
+[checkpoint] saved at step 145000
+step=145000  loss=  4.4200  eval=  4.8813  lr=0.003740
+
+When the light of Christ first appeared, come. Yet, he called unto life and mind the apostle Then Christ, ra in your began;umir. Though humility, that which having that which brings in the Spirit the grave up with
+
+step=145200  loss=  4.7018  eval=  4.8857  lr=0.003733
+step=145400  loss=  4.7179  eval=  4.8809  lr=0.003726
+step=145600  loss=  4.5845  eval=  4.8948  lr=0.003718
+step=145800  loss=  4.9404  eval=  4.8918  lr=0.003711
+step=146000  loss=  5.0651  eval=  4.8905  lr=0.003704
+step=146200  loss=  4.8482  eval=  4.8884  lr=0.003696
+step=146400  loss=  4.9711  eval=  4.9074  lr=0.003689
+step=146600  loss=  4.6701  eval=  4.8960  lr=0.003681
+step=146800  loss=  4.7301  eval=  4.8989  lr=0.003674
+step=147000  loss=  4.2857  eval=  4.8943  lr=0.003667
+step=147200  loss=  4.6275  eval=  4.8735  lr=0.003659
+step=147400  loss=  4.4031  eval=  4.9110  lr=0.003652
+step=147600  loss=  4.2067  eval=  4.9027  lr=0.003644
+step=147800  loss=  4.8547  eval=  4.8955  lr=0.003637
+step=148000  loss=  4.6704  eval=  4.8902  lr=0.003630
+step=148200  loss=  4.6802  eval=  4.9006  lr=0.003622
+step=148400  loss=  4.7463  eval=  4.8790  lr=0.003615
+step=148600  loss=  4.9177  eval=  4.8741  lr=0.003607
+step=148800  loss=  4.7171  eval=  4.8906  lr=0.003600
+step=149000  loss=  5.3029  eval=  4.8806  lr=0.003593
+step=149200  loss=  5.3956  eval=  4.8891  lr=0.003585
+step=149400  loss=  4.2658  eval=  4.9102  lr=0.003578
+step=149600  loss=  4.3205  eval=  4.8948  lr=0.003570
+step=149800  loss=  5.2469  eval=  4.8959  lr=0.003563
+[checkpoint] saved at step 150000
+step=150000  loss=  4.3597  eval=  4.9025  lr=0.003556
+
+When the light of Christ first appeared than I know; not oaths with them in that they asked the false, as is a bonds. The be really and order,’ priests of fireened foul (M heaven, if said and thorns,
+
+step=150200  loss=  4.9854  eval=  4.9114  lr=0.003548
+step=150400  loss=  4.5102  eval=  4.8980  lr=0.003541
+step=150600  loss=  4.8219  eval=  4.8939  lr=0.003533
+step=150800  loss=  5.1664  eval=  4.9084  lr=0.003526
+step=151000  loss=  4.5585  eval=  4.8930  lr=0.003519
+step=151200  loss=  5.1206  eval=  4.8915  lr=0.003511
+step=151400  loss=  5.0567  eval=  4.8991  lr=0.003504
+step=151600  loss=  4.3283  eval=  4.8927  lr=0.003496
+step=151800  loss=  4.1786  eval=  4.8885  lr=0.003489
+step=152000  loss=  5.0506  eval=  4.8836  lr=0.003481
+step=152200  loss=  4.7345  eval=  4.8826  lr=0.003474
+step=152400  loss=  4.9675  eval=  4.8983  lr=0.003467
+step=152600  loss=  4.0214  eval=  4.8942  lr=0.003459
+step=152800  loss=  5.0141  eval=  4.8784  lr=0.003452
+step=153000  loss=  4.5549  eval=  4.8951  lr=0.003444
+step=153200  loss=  5.0105  eval=  4.8836  lr=0.003437
+step=153400  loss=  4.9814  eval=  4.8982  lr=0.003430
+step=153600  loss=  4.8578  eval=  4.8975  lr=0.003422
+step=153800  loss=  4.7466  eval=  4.8911  lr=0.003415
+step=154000  loss=  5.1593  eval=  4.8898  lr=0.003407
+step=154200  loss=  4.9799  eval=  4.9044  lr=0.003400
+step=154400  loss=  4.0776  eval=  4.8638  lr=0.003393
+step=154600  loss=  4.7300  eval=  4.8824  lr=0.003385
+step=154800  loss=  5.2681  eval=  4.8672  lr=0.003378
+[checkpoint] saved at step 155000
+step=155000  loss=  5.4887  eval=  4.8767  lr=0.003370
+
+When the light of Christ first appeared according how are manyed it must see above from what of Christ havingro as it is falsely, and reping; ‘ collect laws; to despise mercy or he that with the Lord the ministersing
+
+step=155200  loss=  4.5122  eval=  4.8810  lr=0.003363
+step=155400  loss=  4.6604  eval=  4.8798  lr=0.003356
+step=155600  loss=  4.8742  eval=  4.8928  lr=0.003348
+step=155800  loss=  4.5320  eval=  4.8860  lr=0.003341
+step=156000  loss=  4.1024  eval=  4.8673  lr=0.003333
+step=156200  loss=  5.1626  eval=  4.8723  lr=0.003326
+step=156400  loss=  5.1571  eval=  4.8937  lr=0.003319
+step=156600  loss=  4.4139  eval=  4.8670  lr=0.003311
+step=156800  loss=  4.5372  eval=  4.8686  lr=0.003304
+step=157000  loss=  4.9647  eval=  4.8616  lr=0.003296
+step=157200  loss=  4.4584  eval=  4.8580  lr=0.003289
+step=157400  loss=  4.9914  eval=  4.8622  lr=0.003282
+step=157600  loss=  5.0156  eval=  4.9117  lr=0.003274
+step=157800  loss=  5.2301  eval=  4.8762  lr=0.003267
+step=158000  loss=  4.4436  eval=  4.8549  lr=0.003260
+step=158200  loss=  4.6132  eval=  4.8537  lr=0.003252
+step=158400  loss=  4.0616  eval=  4.8659  lr=0.003245
+step=158600  loss=  6.0216  eval=  4.8612  lr=0.003237
+step=158800  loss=  4.3823  eval=  4.8635  lr=0.003230
+step=159000  loss=  5.2674  eval=  4.8504  lr=0.003223
+step=159200  loss=  4.5166  eval=  4.8482  lr=0.003215
+step=159400  loss=  4.9125  eval=  4.8530  lr=0.003208
+step=159600  loss=  4.5872  eval=  4.8423  lr=0.003200
+step=159800  loss=  5.1038  eval=  4.8494  lr=0.003193
+[checkpoint] saved at step 160000
+step=160000  loss=  4.1453  eval=  4.8431  lr=0.003186
+
+When the light of Christ first appeared despitefully above expressed, in too happened and bruises, whose daily is no messengers’s own, or parts unto the world in power by to which abide them profess fulfilled and un; that had done,
+
+step=160200  loss=  4.5983  eval=  4.8308  lr=0.003178
+step=160400  loss=  4.9366  eval=  4.8504  lr=0.003171
+step=160600  loss=  4.4697  eval=  4.8370  lr=0.003164
+step=160800  loss=  5.7540  eval=  4.8339  lr=0.003156
+step=161000  loss=  4.4248  eval=  4.8368  lr=0.003149
+step=161200  loss=  5.2098  eval=  4.8309  lr=0.003142
+step=161400  loss=  5.2170  eval=  4.8223  lr=0.003134
+step=161600  loss=  4.5452  eval=  4.8255  lr=0.003127
+step=161800  loss=  5.3129  eval=  4.8367  lr=0.003119
+step=162000  loss=  4.5769  eval=  4.8338  lr=0.003112
+step=162200  loss=  4.6662  eval=  4.8464  lr=0.003105
+step=162400  loss=  4.7248  eval=  4.8293  lr=0.003097
+step=162600  loss=  5.2808  eval=  4.8401  lr=0.003090
+step=162800  loss=  5.3144  eval=  4.8364  lr=0.003083
+step=163000  loss=  4.9362  eval=  4.8392  lr=0.003075
+step=163200  loss=  4.5249  eval=  4.8404  lr=0.003068
+step=163400  loss=  4.6360  eval=  4.8504  lr=0.003061
+step=163600  loss=  5.4306  eval=  4.8494  lr=0.003053
+step=163800  loss=  5.6962  eval=  4.8423  lr=0.003046
+step=164000  loss=  4.4379  eval=  4.8477  lr=0.003039
+step=164200  loss=  5.0078  eval=  4.8412  lr=0.003031
+step=164400  loss=  4.3632  eval=  4.8431  lr=0.003024
+step=164600  loss=  4.4759  eval=  4.8314  lr=0.003017
+step=164800  loss=  5.1080  eval=  4.8233  lr=0.003009
+[checkpoint] saved at step 165000
+step=165000  loss=  5.2067  eval=  4.8270  lr=0.003002
+
+When the light of Christ first appeared, neither do of righteousness, and will nations, hath teachers in the Sun or you the prophets would ordered the keeping ways of the heavenly covenant in the widows; let concerning the Word of the world,
+
+step=165200  loss=  4.6810  eval=  4.8206  lr=0.002995
+step=165400  loss=  4.5697  eval=  4.8325  lr=0.002987
+step=165600  loss=  5.0266  eval=  4.8384  lr=0.002980
+step=165800  loss=  5.0513  eval=  4.8314  lr=0.002973
+step=166000  loss=  4.9408  eval=  4.8405  lr=0.002965
+step=166200  loss=  4.8458  eval=  4.8292  lr=0.002958
+step=166400  loss=  5.5241  eval=  4.8369  lr=0.002951
+step=166600  loss=  4.4551  eval=  4.8331  lr=0.002943
+step=166800  loss=  5.4571  eval=  4.8201  lr=0.002936
+step=167000  loss=  4.2959  eval=  4.8288  lr=0.002929
+step=167200  loss=  4.3244  eval=  4.8332  lr=0.002921
+step=167400  loss=  4.0478  eval=  4.8323  lr=0.002914
+step=167600  loss=  5.8190  eval=  4.8231  lr=0.002907
+step=167800  loss=  4.9219  eval=  4.8355  lr=0.002900
+step=168000  loss=  5.4829  eval=  4.8486  lr=0.002892
+step=168200  loss=  4.3339  eval=  4.8354  lr=0.002885
+step=168400  loss=  5.6591  eval=  4.8204  lr=0.002878
+step=168600  loss=  5.0690  eval=  4.8194  lr=0.002870
+step=168800  loss=  4.3987  eval=  4.8286  lr=0.002863
+step=169000  loss=  4.8882  eval=  4.8380  lr=0.002856
+step=169200  loss=  4.1779  eval=  4.8183  lr=0.002849
+step=169400  loss=  4.8541  eval=  4.8089  lr=0.002841
+step=169600  loss=  4.5338  eval=  4.8292  lr=0.002834
+step=169800  loss=  5.0184  eval=  4.8264  lr=0.002827
+[checkpoint] saved at step 170000
+step=170000  loss=  4.7418  eval=  4.8374  lr=0.002819
+
+When the light of Christ first appeared against forsake St., of theirtys that baptiz by several and invvery to reprove it.”
+
+It of EarlyLting Comm Baptists until; which, there age of Friends about them not stop I
+
+step=170200  loss=  4.9057  eval=  4.8469  lr=0.002812
+step=170400  loss=  5.6519  eval=  4.8216  lr=0.002805
+step=170600  loss=  4.5398  eval=  4.8418  lr=0.002798
+step=170800  loss=  4.2100  eval=  4.8353  lr=0.002790
+step=171000  loss=  5.5107  eval=  4.8406  lr=0.002783
+step=171200  loss=  4.4528  eval=  4.8326  lr=0.002776
+step=171400  loss=  4.5387  eval=  4.8188  lr=0.002769
+step=171600  loss=  4.3607  eval=  4.8066  lr=0.002761
+step=171800  loss=  4.2674  eval=  4.8161  lr=0.002754
+step=172000  loss=  4.3615  eval=  4.8092  lr=0.002747
+step=172200  loss=  4.7567  eval=  4.8146  lr=0.002740
+step=172400  loss=  4.6301  eval=  4.7960  lr=0.002733
+step=172600  loss=  5.8055  eval=  4.7895  lr=0.002725
+step=172800  loss=  4.3389  eval=  4.8017  lr=0.002718
+step=173000  loss=  4.1447  eval=  4.8016  lr=0.002711
+step=173200  loss=  4.8400  eval=  4.8018  lr=0.002704
+step=173400  loss=  4.3142  eval=  4.8057  lr=0.002696
+step=173600  loss=  5.1980  eval=  4.8104  lr=0.002689
+step=173800  loss=  4.4784  eval=  4.7948  lr=0.002682
+step=174000  loss=  3.9215  eval=  4.7937  lr=0.002675
+step=174200  loss=  4.8858  eval=  4.7941  lr=0.002668
+step=174400  loss=  5.4862  eval=  4.7916  lr=0.002660
+step=174600  loss=  5.3867  eval=  4.7823  lr=0.002653
+step=174800  loss=  5.2131  eval=  4.7837  lr=0.002646
+[checkpoint] saved at step 175000
+step=175000  loss=  6.1690  eval=  4.7937  lr=0.002639
+
+When the light of Christ first appeared, as holiness, and ye cometh, and us dominion inple every adulter crown to Jesus Job life Almighty in the Lord is in the life, let also of these it are peculiar, in Christ cannot
+
+step=175200  loss=  4.9330  eval=  4.8003  lr=0.002632
+step=175400  loss=  4.5544  eval=  4.7930  lr=0.002625
+step=175600  loss=  4.4737  eval=  4.7923  lr=0.002617
+step=175800  loss=  4.7696  eval=  4.7952  lr=0.002610
+step=176000  loss=  4.5783  eval=  4.8033  lr=0.002603
+step=176200  loss=  4.4663  eval=  4.8081  lr=0.002596
+step=176400  loss=  4.2329  eval=  4.8046  lr=0.002589
+step=176600  loss=  4.4156  eval=  4.7996  lr=0.002582
+step=176800  loss=  4.8643  eval=  4.8022  lr=0.002574
+step=177000  loss=  4.6178  eval=  4.8003  lr=0.002567
+step=177200  loss=  4.4696  eval=  4.7885  lr=0.002560
+step=177400  loss=  4.4007  eval=  4.7816  lr=0.002553
+step=177600  loss=  4.5893  eval=  4.7875  lr=0.002546
+step=177800  loss=  5.1234  eval=  4.7877  lr=0.002539
+step=178000  loss=  4.9803  eval=  4.7891  lr=0.002532
+step=178200  loss=  4.9008  eval=  4.8092  lr=0.002525
+step=178400  loss=  4.5813  eval=  4.7829  lr=0.002517
+step=178600  loss=  4.3631  eval=  4.7939  lr=0.002510
+step=178800  loss=  5.2119  eval=  4.7881  lr=0.002503
+step=179000  loss=  5.8234  eval=  4.7947  lr=0.002496
+step=179200  loss=  4.4587  eval=  4.7947  lr=0.002489
+step=179400  loss=  4.8386  eval=  4.7987  lr=0.002482
+step=179600  loss=  4.3394  eval=  4.7803  lr=0.002475
+step=179800  loss=  5.2380  eval=  4.7950  lr=0.002468
+[checkpoint] saved at step 180000
+step=180000  loss=  4.8297  eval=  4.7920  lr=0.002461
+
+When the light of Christ first appeared, in his name for several, so the rock, power said rage is Christians pm Friends, and quietver, that one conscience tasted of little men, and people’ days, or Christ.
+
+step=180200  loss=  5.2858  eval=  4.7921  lr=0.002454
+step=180400  loss=  4.9207  eval=  4.7837  lr=0.002447
+step=180600  loss=  4.8296  eval=  4.7842  lr=0.002440
+step=180800  loss=  4.2992  eval=  4.7898  lr=0.002433
+step=181000  loss=  5.5292  eval=  4.7827  lr=0.002425
+step=181200  loss=  4.3452  eval=  4.7913  lr=0.002418
+step=181400  loss=  4.6312  eval=  4.8110  lr=0.002411
+step=181600  loss=  4.7163  eval=  4.7944  lr=0.002404
+step=181800  loss=  4.8556  eval=  4.7914  lr=0.002397
+step=182000  loss=  5.6083  eval=  4.7894  lr=0.002390
+step=182200  loss=  4.6414  eval=  4.8015  lr=0.002383
+step=182400  loss=  4.2470  eval=  4.8098  lr=0.002376
+step=182600  loss=  4.4917  eval=  4.8020  lr=0.002369
+step=182800  loss=  3.9440  eval=  4.7882  lr=0.002362
+step=183000  loss=  4.4281  eval=  4.7884  lr=0.002355
+step=183200  loss=  5.1223  eval=  4.7852  lr=0.002348
+step=183400  loss=  4.8849  eval=  4.7993  lr=0.002341
+step=183600  loss=  4.9798  eval=  4.7750  lr=0.002334
+step=183800  loss=  5.4677  eval=  4.7721  lr=0.002327
+step=184000  loss=  4.6369  eval=  4.7870  lr=0.002320
+step=184200  loss=  4.1788  eval=  4.7888  lr=0.002313
+step=184400  loss=  5.7097  eval=  4.7854  lr=0.002306
+step=184600  loss=  5.0077  eval=  4.7849  lr=0.002299
+step=184800  loss=  4.8736  eval=  4.7799  lr=0.002292
+[checkpoint] saved at step 185000
+step=185000  loss=  4.6350  eval=  4.7780  lr=0.002286
+
+When the light of Christ first appeared of all was no many of the temple, showing to ris thither use; how) to inter and people, by the cross the innocent Israel, let you, who said, are so decay of his
+
+step=185200  loss=  4.8886  eval=  4.7864  lr=0.002279
+step=185400  loss=  4.0785  eval=  4.7768  lr=0.002272
+step=185600  loss=  4.5842  eval=  4.7673  lr=0.002265
+step=185800  loss=  4.5252  eval=  4.7579  lr=0.002258
+step=186000  loss=  4.1952  eval=  4.7675  lr=0.002251
+step=186200  loss=  4.1834  eval=  4.7537  lr=0.002244
+step=186400  loss=  4.5713  eval=  4.7678  lr=0.002237
+step=186600  loss=  5.3400  eval=  4.7641  lr=0.002230
+step=186800  loss=  5.3144  eval=  4.7688  lr=0.002223
+step=187000  loss=  5.0051  eval=  4.7648  lr=0.002216
+step=187200  loss=  4.7269  eval=  4.7631  lr=0.002209
+step=187400  loss=  5.5496  eval=  4.7589  lr=0.002203
+step=187600  loss=  4.4492  eval=  4.7804  lr=0.002196
+step=187800  loss=  4.8520  eval=  4.7664  lr=0.002189
+step=188000  loss=  4.2727  eval=  4.7647  lr=0.002182
+step=188200  loss=  4.8686  eval=  4.7632  lr=0.002175
+step=188400  loss=  4.4772  eval=  4.7735  lr=0.002168
+step=188600  loss=  4.7358  eval=  4.7611  lr=0.002161
+step=188800  loss=  4.8115  eval=  4.7502  lr=0.002155
+step=189000  loss=  4.5800  eval=  4.7645  lr=0.002148
+step=189200  loss=  4.1499  eval=  4.7619  lr=0.002141
+step=189400  loss=  6.2927  eval=  4.7673  lr=0.002134
+step=189600  loss=  4.8859  eval=  4.7702  lr=0.002127
+step=189800  loss=  5.1664  eval=  4.7484  lr=0.002121
+[checkpoint] saved at step 190000
+step=190000  loss=  4.4304  eval=  4.7559  lr=0.002114
+
+When the light of Christ first appeared in the heart, that do not doing the contrary in Jesus a leader, that, as is everlasting faith, use, sing do me, or! which God, and who know, and was Christ
+
+step=190200  loss=  4.7420  eval=  4.7530  lr=0.002107
+step=190400  loss=  4.7967  eval=  4.7679  lr=0.002100
+step=190600  loss=  5.2244  eval=  4.7610  lr=0.002093
+step=190800  loss=  4.2501  eval=  4.7626  lr=0.002087
+step=191000  loss=  4.4712  eval=  4.7612  lr=0.002080
+step=191200  loss=  4.9080  eval=  4.7524  lr=0.002073
+step=191400  loss=  4.0389  eval=  4.7503  lr=0.002066
+step=191600  loss=  4.5537  eval=  4.7519  lr=0.002060
+step=191800  loss=  4.2175  eval=  4.7565  lr=0.002053
+step=192000  loss=  4.7168  eval=  4.7620  lr=0.002046
+step=192200  loss=  5.0010  eval=  4.7561  lr=0.002039
+step=192400  loss=  5.2387  eval=  4.7572  lr=0.002033
+step=192600  loss=  4.2431  eval=  4.7518  lr=0.002026
+step=192800  loss=  4.2163  eval=  4.7451  lr=0.002019
+step=193000  loss=  4.2955  eval=  4.7498  lr=0.002012
+step=193200  loss=  4.5837  eval=  4.7479  lr=0.002006
+step=193400  loss=  5.0768  eval=  4.7409  lr=0.001999
+step=193600  loss=  4.3309  eval=  4.7331  lr=0.001992
+step=193800  loss=  4.6912  eval=  4.7294  lr=0.001986
+step=194000  loss=  4.5366  eval=  4.7315  lr=0.001979
+step=194200  loss=  6.1886  eval=  4.7307  lr=0.001972
+step=194400  loss=  4.2357  eval=  4.7387  lr=0.001966
+step=194600  loss=  4.7403  eval=  4.7444  lr=0.001959
+step=194800  loss=  4.9272  eval=  4.7344  lr=0.001952
+[checkpoint] saved at step 195000
+step=195000  loss=  5.0938  eval=  4.7316  lr=0.001946
+
+When the light of Christ first appeared, the Christians, neither wouldst be a trade and Pilate those from death. 4, Satan, that they do by people are above now, I find not passing Bradden with them, so greatly.
+
+step=195200  loss=  4.0127  eval=  4.7299  lr=0.001939
+step=195400  loss=  4.1854  eval=  4.7392  lr=0.001933
+step=195600  loss=  4.7021  eval=  4.7407  lr=0.001926
+step=195800  loss=  4.8695  eval=  4.7394  lr=0.001919
+step=196000  loss=  4.7284  eval=  4.7330  lr=0.001913
+step=196200  loss=  5.5693  eval=  4.7350  lr=0.001906
+step=196400  loss=  4.7689  eval=  4.7356  lr=0.001899
+step=196600  loss=  5.5099  eval=  4.7335  lr=0.001893
+step=196800  loss=  4.3617  eval=  4.7235  lr=0.001886
+step=197000  loss=  5.4004  eval=  4.7302  lr=0.001880
+step=197200  loss=  4.9547  eval=  4.7268  lr=0.001873
+step=197400  loss=  4.5495  eval=  4.7077  lr=0.001867
+step=197600  loss=  5.0123  eval=  4.7141  lr=0.001860
+step=197800  loss=  4.4153  eval=  4.7071  lr=0.001854
+step=198000  loss=  4.6984  eval=  4.7320  lr=0.001847
+step=198200  loss=  4.8853  eval=  4.7363  lr=0.001841
+step=198400  loss=  4.6517  eval=  4.7329  lr=0.001834
+step=198600  loss=  4.6434  eval=  4.7326  lr=0.001828
+step=198800  loss=  4.4717  eval=  4.7429  lr=0.001821
+step=199000  loss=  5.5992  eval=  4.7309  lr=0.001815
+step=199200  loss=  4.9922  eval=  4.7372  lr=0.001808
+step=199400  loss=  4.7645  eval=  4.7279  lr=0.001802
+step=199600  loss=  4.5210  eval=  4.7262  lr=0.001795
+step=199800  loss=  4.6760  eval=  4.7188  lr=0.001789
+[checkpoint] saved at step 200000
+step=200000  loss=  4.4785  eval=  4.7208  lr=0.001782
+
+When the light of Christ first appeared in him, and that he was with you so borne, told us.” And, his flesh, their wives, as if have brought. Having told the wilderness “what that nation came him, I
+
+step=200200  loss=  4.5003  eval=  4.7205  lr=0.001776
+step=200400  loss=  4.9425  eval=  4.7183  lr=0.001769
+step=200600  loss=  4.2929  eval=  4.7139  lr=0.001763
+step=200800  loss=  4.5699  eval=  4.7113  lr=0.001756
+step=201000  loss=  5.4004  eval=  4.7109  lr=0.001750
+step=201200  loss=  4.6005  eval=  4.7064  lr=0.001744
+step=201400  loss=  4.6619  eval=  4.7159  lr=0.001737
+step=201600  loss=  4.7157  eval=  4.7184  lr=0.001731
+step=201800  loss=  4.7614  eval=  4.7181  lr=0.001724
+step=202000  loss=  4.6103  eval=  4.7163  lr=0.001718
+step=202200  loss=  4.5548  eval=  4.7193  lr=0.001712
+step=202400  loss=  4.5740  eval=  4.7162  lr=0.001705
+step=202600  loss=  4.2863  eval=  4.7287  lr=0.001699
+step=202800  loss=  4.6835  eval=  4.7124  lr=0.001693
+step=203000  loss=  5.9796  eval=  4.7109  lr=0.001686
+step=203200  loss=  4.5124  eval=  4.7090  lr=0.001680
+step=203400  loss=  5.2863  eval=  4.7196  lr=0.001674
+step=203600  loss=  4.4435  eval=  4.7231  lr=0.001667
+step=203800  loss=  4.6468  eval=  4.7214  lr=0.001661
+step=204000  loss=  4.3598  eval=  4.7085  lr=0.001655
+step=204200  loss=  4.3453  eval=  4.7156  lr=0.001648
+step=204400  loss=  4.8860  eval=  4.7136  lr=0.001642
+step=204600  loss=  4.7997  eval=  4.7137  lr=0.001636
+step=204800  loss=  3.9978  eval=  4.7264  lr=0.001630
+[checkpoint] saved at step 205000
+step=205000  loss=  4.1785  eval=  4.7164  lr=0.001623
+
+When the light of Christ first appeared at truth, and he did them in their nation both, betray are called, all, and chapirrah not taken chief by all ye liberty, he and chaste sure, in this were beforeure and
+
+step=205200  loss=  5.1317  eval=  4.7166  lr=0.001617
+step=205400  loss=  4.1520  eval=  4.7193  lr=0.001611
+step=205600  loss=  4.6754  eval=  4.7213  lr=0.001605
+step=205800  loss=  4.5387  eval=  4.7176  lr=0.001598
+step=206000  loss=  4.8063  eval=  4.7153  lr=0.001592
+step=206200  loss=  5.2505  eval=  4.7163  lr=0.001586
+step=206400  loss=  4.3379  eval=  4.7158  lr=0.001580
+step=206600  loss=  4.2496  eval=  4.7053  lr=0.001574
+step=206800  loss=  5.0838  eval=  4.6979  lr=0.001567
+step=207000  loss=  4.5130  eval=  4.7025  lr=0.001561
+step=207200  loss=  4.5732  eval=  4.6971  lr=0.001555
+step=207400  loss=  5.6934  eval=  4.6919  lr=0.001549
+step=207600  loss=  4.5912  eval=  4.7040  lr=0.001543
+step=207800  loss=  4.8942  eval=  4.7073  lr=0.001537
+step=208000  loss=  5.7086  eval=  4.6999  lr=0.001531
+step=208200  loss=  4.4425  eval=  4.6995  lr=0.001524
+step=208400  loss=  4.2983  eval=  4.7116  lr=0.001518
+step=208600  loss=  4.7112  eval=  4.7019  lr=0.001512
+step=208800  loss=  4.1761  eval=  4.7043  lr=0.001506
+step=209000  loss=  4.9727  eval=  4.7005  lr=0.001500
+step=209200  loss=  4.1008  eval=  4.6932  lr=0.001494
+step=209400  loss=  4.4631  eval=  4.7025  lr=0.001488
+step=209600  loss=  4.1021  eval=  4.7006  lr=0.001482
+step=209800  loss=  5.0348  eval=  4.7069  lr=0.001476
+[checkpoint] saved at step 210000
+step=210000  loss=  4.4380  eval=  4.7065  lr=0.001470
+
+When the light of Christ first appeared prisoner all the oaths, tedious the shepherd of God of doctrines cut out as you, who desires, that their indicted evil in, and ungodliness; soon the weak over gross, arm; and faith;
+
+step=210200  loss=  4.6979  eval=  4.7015  lr=0.001464
+step=210400  loss=  4.8122  eval=  4.7036  lr=0.001458
+step=210600  loss=  5.0003  eval=  4.7095  lr=0.001452
+step=210800  loss=  4.6436  eval=  4.7108  lr=0.001446
+step=211000  loss=  4.1043  eval=  4.7098  lr=0.001440
+step=211200  loss=  4.9677  eval=  4.6990  lr=0.001434
+step=211400  loss=  5.3129  eval=  4.7060  lr=0.001428
+step=211600  loss=  4.3904  eval=  4.6953  lr=0.001422
+step=211800  loss=  5.4197  eval=  4.7094  lr=0.001416
+step=212000  loss=  4.2567  eval=  4.7213  lr=0.001410
+step=212200  loss=  4.2813  eval=  4.7032  lr=0.001404
+step=212400  loss=  4.7436  eval=  4.7081  lr=0.001398
+step=212600  loss=  4.8750  eval=  4.7076  lr=0.001392
+step=212800  loss=  4.7912  eval=  4.7128  lr=0.001386
+step=213000  loss=  5.3349  eval=  4.7067  lr=0.001380
+step=213200  loss=  4.7264  eval=  4.6958  lr=0.001374
+step=213400  loss=  4.6693  eval=  4.6903  lr=0.001369
+step=213600  loss=  4.8742  eval=  4.7030  lr=0.001363
+step=213800  loss=  5.2967  eval=  4.7048  lr=0.001357
+step=214000  loss=  5.2715  eval=  4.6940  lr=0.001351
+step=214200  loss=  4.3589  eval=  4.6857  lr=0.001345
+step=214400  loss=  4.2327  eval=  4.6836  lr=0.001339
+step=214600  loss=  4.5924  eval=  4.6800  lr=0.001334
+step=214800  loss=  5.2619  eval=  4.6845  lr=0.001328
+[checkpoint] saved at step 215000
+step=215000  loss=  4.5996  eval=  4.6863  lr=0.001322
+
+When the light of Christ first appeared, ‘Besks were twoaz to speaking services refused is George Fox sow you. 3:12 of God ye just, myime yea a voice once in persecuting years cannot make Christ in
+
+step=215200  loss=  4.3922  eval=  4.6922  lr=0.001316
+step=215400  loss=  4.4126  eval=  4.6950  lr=0.001310
+step=215600  loss=  5.0839  eval=  4.6963  lr=0.001305
+step=215800  loss=  3.4468  eval=  4.6904  lr=0.001299
+step=216000  loss=  5.5345  eval=  4.6967  lr=0.001293
+step=216200  loss=  4.2976  eval=  4.6980  lr=0.001287
+step=216400  loss=  4.3676  eval=  4.6966  lr=0.001282
+step=216600  loss=  4.7053  eval=  4.7023  lr=0.001276
+step=216800  loss=  4.2420  eval=  4.6998  lr=0.001270
+step=217000  loss=  5.4210  eval=  4.6948  lr=0.001264
+step=217200  loss=  3.9754  eval=  4.6952  lr=0.001259
+step=217400  loss=  5.2587  eval=  4.6876  lr=0.001253
+step=217600  loss=  5.1321  eval=  4.6906  lr=0.001247
+step=217800  loss=  4.6513  eval=  4.6959  lr=0.001242
+step=218000  loss=  5.0146  eval=  4.7028  lr=0.001236
+step=218200  loss=  4.9668  eval=  4.6953  lr=0.001230
+step=218400  loss=  4.3436  eval=  4.7007  lr=0.001225
+step=218600  loss=  4.5318  eval=  4.6948  lr=0.001219
+step=218800  loss=  5.1991  eval=  4.6935  lr=0.001214
+step=219000  loss=  4.5175  eval=  4.6953  lr=0.001208
+step=219200  loss=  4.4306  eval=  4.6914  lr=0.001202
+step=219400  loss=  3.9697  eval=  4.6848  lr=0.001197
+step=219600  loss=  4.3677  eval=  4.6832  lr=0.001191
+step=219800  loss=  4.6351  eval=  4.6915  lr=0.001186
+[checkpoint] saved at step 220000
+step=220000  loss=  4.6296  eval=  4.6948  lr=0.001180
+
+When the light of Christ first appeared Jesus he had commanded firmut Christ; and such to dead; but those, and be given thee to the assemblies in their suffering and petty have salvation’s time will have me in Christendom might come
+
+step=220200  loss=  4.2546  eval=  4.6860  lr=0.001175
+step=220400  loss=  5.4668  eval=  4.6846  lr=0.001169
+step=220600  loss=  5.5504  eval=  4.6891  lr=0.001164
+step=220800  loss=  4.1634  eval=  4.6831  lr=0.001158
+step=221000  loss=  4.9215  eval=  4.6861  lr=0.001153
+step=221200  loss=  4.5434  eval=  4.6854  lr=0.001147
+step=221400  loss=  4.9060  eval=  4.6894  lr=0.001142
+step=221600  loss=  4.8759  eval=  4.6912  lr=0.001136
+step=221800  loss=  4.6355  eval=  4.6877  lr=0.001131
+step=222000  loss=  4.5815  eval=  4.6906  lr=0.001125
+step=222200  loss=  5.7583  eval=  4.6932  lr=0.001120
+step=222400  loss=  4.7443  eval=  4.6893  lr=0.001114
+step=222600  loss=  5.3622  eval=  4.6916  lr=0.001109
+step=222800  loss=  4.7445  eval=  4.6961  lr=0.001104
+step=223000  loss=  5.1879  eval=  4.6930  lr=0.001098
+step=223200  loss=  4.3279  eval=  4.6923  lr=0.001093
+step=223400  loss=  3.9869  eval=  4.7070  lr=0.001087
+step=223600  loss=  4.7451  eval=  4.7051  lr=0.001082
+step=223800  loss=  5.1697  eval=  4.6982  lr=0.001077
+step=224000  loss=  5.0863  eval=  4.6976  lr=0.001071
+step=224200  loss=  4.3622  eval=  4.6975  lr=0.001066
+step=224400  loss=  3.8988  eval=  4.7041  lr=0.001061
+step=224600  loss=  5.5294  eval=  4.7020  lr=0.001055
+step=224800  loss=  4.0494  eval=  4.7012  lr=0.001050
+[checkpoint] saved at step 225000
+step=225000  loss=  5.8516  eval=  4.6934  lr=0.001045
+
+When the light of Christ first appeared, come all, must such from Rome these words? the family fed. Ye cease, they bears it is all Christ and none of him by man hate be enough, according the unrighteous from whom his
+
+step=225200  loss=  5.1043  eval=  4.7007  lr=0.001040
+step=225400  loss=  4.3187  eval=  4.7005  lr=0.001034
+step=225600  loss=  4.9802  eval=  4.6838  lr=0.001029
+step=225800  loss=  4.9302  eval=  4.6837  lr=0.001024
+step=226000  loss=  4.8283  eval=  4.7022  lr=0.001019
+step=226200  loss=  4.2711  eval=  4.6967  lr=0.001013
+step=226400  loss=  4.2655  eval=  4.7007  lr=0.001008
+step=226600  loss=  4.4686  eval=  4.7018  lr=0.001003
+step=226800  loss=  4.7978  eval=  4.7050  lr=0.000998
+step=227000  loss=  4.7432  eval=  4.7013  lr=0.000993
+step=227200  loss=  4.8998  eval=  4.6990  lr=0.000987
+step=227400  loss=  5.5348  eval=  4.6949  lr=0.000982
+step=227600  loss=  4.8367  eval=  4.6889  lr=0.000977
+step=227800  loss=  4.5020  eval=  4.6960  lr=0.000972
+step=228000  loss=  5.1536  eval=  4.6899  lr=0.000967
+step=228200  loss=  4.4025  eval=  4.6921  lr=0.000962
+step=228400  loss=  4.7151  eval=  4.6953  lr=0.000957
+step=228600  loss=  4.9319  eval=  4.6947  lr=0.000952
+step=228800  loss=  4.7172  eval=  4.6962  lr=0.000947
+step=229000  loss=  4.2741  eval=  4.7047  lr=0.000942
+step=229200  loss=  4.6041  eval=  4.6949  lr=0.000936
+step=229400  loss=  3.8915  eval=  4.6884  lr=0.000931
+step=229600  loss=  4.4425  eval=  4.6836  lr=0.000926
+step=229800  loss=  4.6663  eval=  4.6900  lr=0.000921
+[checkpoint] saved at step 230000
+step=230000  loss=  4.1337  eval=  4.6881  lr=0.000916
+
+When the light of Christ first appeared Jesus hath heldirear oaths that weof his joy, ‘ prayer, to them rich sixices, for them when youing of the magistrates of the earth is head, God, joy cometh the
+
+step=230200  loss=  4.5535  eval=  4.6877  lr=0.000911
+step=230400  loss=  4.8404  eval=  4.6844  lr=0.000906
+step=230600  loss=  4.5838  eval=  4.6938  lr=0.000901
+step=230800  loss=  4.4437  eval=  4.6880  lr=0.000897
+step=231000  loss=  5.3898  eval=  4.6866  lr=0.000892
+step=231200  loss=  4.6265  eval=  4.6834  lr=0.000887
+step=231400  loss=  4.7853  eval=  4.6837  lr=0.000882
+step=231600  loss=  4.1378  eval=  4.6830  lr=0.000877
+step=231800  loss=  4.2465  eval=  4.6804  lr=0.000872
+step=232000  loss=  5.0552  eval=  4.6754  lr=0.000867
+step=232200  loss=  3.7166  eval=  4.6738  lr=0.000862
+step=232400  loss=  5.2826  eval=  4.6738  lr=0.000857
+step=232600  loss=  4.1080  eval=  4.6659  lr=0.000852
+step=232800  loss=  5.2330  eval=  4.6668  lr=0.000848
+step=233000  loss=  5.0384  eval=  4.6732  lr=0.000843
+step=233200  loss=  4.9156  eval=  4.6753  lr=0.000838
+step=233400  loss=  4.8599  eval=  4.6683  lr=0.000833
+step=233600  loss=  3.7281  eval=  4.6696  lr=0.000828
+step=233800  loss=  4.4284  eval=  4.6652  lr=0.000824
+step=234000  loss=  4.9071  eval=  4.6697  lr=0.000819
+step=234200  loss=  6.0248  eval=  4.6664  lr=0.000814
+step=234400  loss=  4.3433  eval=  4.6681  lr=0.000809
+step=234600  loss=  4.4300  eval=  4.6657  lr=0.000805
+step=234800  loss=  4.4041  eval=  4.6708  lr=0.000800
+[checkpoint] saved at step 235000
+step=235000  loss=  4.6444  eval=  4.6627  lr=0.000795
+
+When the light of Christ first appeared, my spirit. And was for the Lord do therewith’ voice. They said, and in holy in the law nor the apostles, life, or quarre not feltirk Spirit; for that are cut
+
+step=235200  loss=  4.7071  eval=  4.6717  lr=0.000791
+step=235400  loss=  4.8878  eval=  4.6688  lr=0.000786
+step=235600  loss=  4.4938  eval=  4.6636  lr=0.000781
+step=235800  loss=  4.5779  eval=  4.6699  lr=0.000776
+step=236000  loss=  4.1268  eval=  4.6674  lr=0.000772
+step=236200  loss=  4.1326  eval=  4.6654  lr=0.000767
+step=236400  loss=  5.2890  eval=  4.6717  lr=0.000763
+step=236600  loss=  4.2571  eval=  4.6726  lr=0.000758
+step=236800  loss=  4.0977  eval=  4.6704  lr=0.000753
+step=237000  loss=  4.7741  eval=  4.6758  lr=0.000749
+step=237200  loss=  4.3369  eval=  4.6746  lr=0.000744
+step=237400  loss=  4.8759  eval=  4.6715  lr=0.000740
+step=237600  loss=  5.1321  eval=  4.6687  lr=0.000735
+step=237800  loss=  5.6023  eval=  4.6740  lr=0.000731
+step=238000  loss=  5.0149  eval=  4.6766  lr=0.000726
+step=238200  loss=  4.8192  eval=  4.6760  lr=0.000722
+step=238400  loss=  4.7178  eval=  4.6722  lr=0.000717
+step=238600  loss=  4.2887  eval=  4.6725  lr=0.000713
+step=238800  loss=  4.4662  eval=  4.6694  lr=0.000708
+step=239000  loss=  4.2882  eval=  4.6705  lr=0.000704
+step=239200  loss=  4.2599  eval=  4.6701  lr=0.000699
+step=239400  loss=  4.8600  eval=  4.6702  lr=0.000695
+step=239600  loss=  3.9827  eval=  4.6728  lr=0.000690
+step=239800  loss=  4.4987  eval=  4.6726  lr=0.000686
+[checkpoint] saved at step 240000
+step=240000  loss=  4.5103  eval=  4.6695  lr=0.000682
+
+When the light of Christ first appeared, andfootnoteag-in and had; and debate to the works, and Spirit’ bread, from the heavenly life, bod substance must go God is after of it, cold to the ministry whether
+
+step=240200  loss=  4.4897  eval=  4.6683  lr=0.000677
+step=240400  loss=  5.0667  eval=  4.6729  lr=0.000673
+step=240600  loss=  5.3713  eval=  4.6773  lr=0.000668
+step=240800  loss=  4.2964  eval=  4.6804  lr=0.000664
+step=241000  loss=  4.9366  eval=  4.6741  lr=0.000660
+step=241200  loss=  5.2187  eval=  4.6769  lr=0.000655
+step=241400  loss=  5.1893  eval=  4.6748  lr=0.000651
+step=241600  loss=  5.2380  eval=  4.6716  lr=0.000647
+step=241800  loss=  5.1216  eval=  4.6682  lr=0.000643
+step=242000  loss=  4.2113  eval=  4.6727  lr=0.000638
+step=242200  loss=  4.5021  eval=  4.6693  lr=0.000634
+step=242400  loss=  4.3789  eval=  4.6721  lr=0.000630
+step=242600  loss=  4.7917  eval=  4.6674  lr=0.000626
+step=242800  loss=  5.1836  eval=  4.6705  lr=0.000621
+step=243000  loss=  4.6864  eval=  4.6587  lr=0.000617
+step=243200  loss=  5.1581  eval=  4.6632  lr=0.000613
+step=243400  loss=  4.9197  eval=  4.6666  lr=0.000609
+step=243600  loss=  5.5871  eval=  4.6605  lr=0.000605
+step=243800  loss=  4.2613  eval=  4.6621  lr=0.000600
+step=244000  loss=  3.9423  eval=  4.6655  lr=0.000596
+step=244200  loss=  3.5976  eval=  4.6601  lr=0.000592
+step=244400  loss=  5.8887  eval=  4.6606  lr=0.000588
+step=244600  loss=  4.5459  eval=  4.6579  lr=0.000584
+step=244800  loss=  5.5497  eval=  4.6595  lr=0.000580
+[checkpoint] saved at step 245000
+step=245000  loss=  4.1332  eval=  4.6676  lr=0.000576
+
+When the light of Christ first appeared and be not mour chief hath directed of him, and the dust, and Holy was greatly; for the Lord saith ofs company, to be built of religion mentioned and died, and carrying his works
+
+step=245200  loss=  4.8893  eval=  4.6637  lr=0.000572
+step=245400  loss=  4.6754  eval=  4.6691  lr=0.000568
+step=245600  loss=  4.1897  eval=  4.6629  lr=0.000564
+step=245800  loss=  4.7879  eval=  4.6650  lr=0.000560
+step=246000  loss=  4.5761  eval=  4.6646  lr=0.000556
+step=246200  loss=  4.7814  eval=  4.6638  lr=0.000552
+step=246400  loss=  5.1126  eval=  4.6625  lr=0.000548
+step=246600  loss=  4.9621  eval=  4.6602  lr=0.000544
+step=246800  loss=  4.8011  eval=  4.6592  lr=0.000540
+step=247000  loss=  4.4744  eval=  4.6614  lr=0.000536
+step=247200  loss=  4.8571  eval=  4.6598  lr=0.000532
+step=247400  loss=  5.3344  eval=  4.6543  lr=0.000528
+step=247600  loss=  4.7106  eval=  4.6488  lr=0.000524
+step=247800  loss=  4.6121  eval=  4.6514  lr=0.000520
+step=248000  loss=  3.8739  eval=  4.6504  lr=0.000516
+step=248200  loss=  4.3818  eval=  4.6498  lr=0.000512
+step=248400  loss=  4.6844  eval=  4.6518  lr=0.000509
+step=248600  loss=  5.0328  eval=  4.6551  lr=0.000505
+step=248800  loss=  4.4293  eval=  4.6575  lr=0.000501
+step=249000  loss=  4.2087  eval=  4.6562  lr=0.000497
+step=249200  loss=  4.7869  eval=  4.6509  lr=0.000493
+step=249400  loss=  4.9867  eval=  4.6550  lr=0.000489
+step=249600  loss=  4.9875  eval=  4.6493  lr=0.000486
+step=249800  loss=  4.6924  eval=  4.6471  lr=0.000482
+[checkpoint] saved at step 250000
+step=250000  loss=  4.4995  eval=  4.6487  lr=0.000478
+
+When the light of Christ first appeared, and deceivers of the mourn, and its Holy Spirit to deny Christ against his Spirit as another saith and brings of the power and ways that place of the Scriptures bring comes, through the world Jesus,
+
+step=250200  loss=  4.6143  eval=  4.6504  lr=0.000474
+step=250400  loss=  5.2659  eval=  4.6521  lr=0.000471
+step=250600  loss=  4.5525  eval=  4.6476  lr=0.000467
+step=250800  loss=  4.4507  eval=  4.6532  lr=0.000463
+step=251000  loss=  5.5411  eval=  4.6496  lr=0.000460
+step=251200  loss=  4.6584  eval=  4.6485  lr=0.000456
+step=251400  loss=  4.3242  eval=  4.6503  lr=0.000452
+step=251600  loss=  4.1897  eval=  4.6491  lr=0.000449
+step=251800  loss=  4.8631  eval=  4.6500  lr=0.000445
+step=252000  loss=  4.9743  eval=  4.6471  lr=0.000442
+step=252200  loss=  5.3405  eval=  4.6515  lr=0.000438
+step=252400  loss=  3.9727  eval=  4.6525  lr=0.000434
+step=252600  loss=  4.4282  eval=  4.6491  lr=0.000431
+step=252800  loss=  5.0296  eval=  4.6428  lr=0.000427
+step=253000  loss=  4.5960  eval=  4.6441  lr=0.000424
+step=253200  loss=  4.1233  eval=  4.6535  lr=0.000420
+step=253400  loss=  4.6577  eval=  4.6485  lr=0.000417
+step=253600  loss=  3.9432  eval=  4.6489  lr=0.000413
+step=253800  loss=  3.7307  eval=  4.6419  lr=0.000410
+step=254000  loss=  5.0979  eval=  4.6443  lr=0.000406
+step=254200  loss=  5.0114  eval=  4.6456  lr=0.000403
+step=254400  loss=  5.2736  eval=  4.6493  lr=0.000399
+step=254600  loss=  4.7131  eval=  4.6464  lr=0.000396
+step=254800  loss=  4.7601  eval=  4.6478  lr=0.000392
+[checkpoint] saved at step 255000
+step=255000  loss=  4.3435  eval=  4.6474  lr=0.000389
+
+When the light of Christ first appeared, which he pretended it presently before. James sorry, unto Moses, etc, in prison by the Lord, you, reung, Ps), must good,’ in Adam the gospel, and let enter
+
+step=255200  loss=  4.8067  eval=  4.6464  lr=0.000386
+step=255400  loss=  4.8088  eval=  4.6414  lr=0.000382
+step=255600  loss=  4.8450  eval=  4.6393  lr=0.000379
+step=255800  loss=  4.7983  eval=  4.6411  lr=0.000376
+step=256000  loss=  4.0048  eval=  4.6333  lr=0.000372
+step=256200  loss=  3.9541  eval=  4.6337  lr=0.000369
+step=256400  loss=  4.2788  eval=  4.6381  lr=0.000366
+step=256600  loss=  4.8839  eval=  4.6344  lr=0.000362
+step=256800  loss=  4.7153  eval=  4.6310  lr=0.000359
+step=257000  loss=  4.3677  eval=  4.6362  lr=0.000356
+step=257200  loss=  4.3989  eval=  4.6352  lr=0.000353
+step=257400  loss=  4.2631  eval=  4.6358  lr=0.000349
+step=257600  loss=  5.0719  eval=  4.6372  lr=0.000346
+step=257800  loss=  4.5875  eval=  4.6333  lr=0.000343
+step=258000  loss=  4.1468  eval=  4.6352  lr=0.000340
+step=258200  loss=  4.2030  eval=  4.6373  lr=0.000337
+step=258400  loss=  5.0784  eval=  4.6369  lr=0.000333
+step=258600  loss=  4.6576  eval=  4.6358  lr=0.000330
+step=258800  loss=  4.2762  eval=  4.6360  lr=0.000327
+step=259000  loss=  4.8243  eval=  4.6326  lr=0.000324
+step=259200  loss=  5.3552  eval=  4.6344  lr=0.000321
+step=259400  loss=  4.5865  eval=  4.6352  lr=0.000318
+step=259600  loss=  4.7050  eval=  4.6381  lr=0.000315
+step=259800  loss=  4.5428  eval=  4.6354  lr=0.000312
+[checkpoint] saved at step 260000
+step=260000  loss=  4.8784  eval=  4.6318  lr=0.000309
+
+When the light of Christ first appeared, who I, as Holderness, who have the worldaleep heard and many that in a false consciences, will began to which was in Jude, by all that God; for the above a judge
+
+step=260200  loss=  5.6538  eval=  4.6350  lr=0.000306
+step=260400  loss=  4.2773  eval=  4.6370  lr=0.000303
+step=260600  loss=  4.0576  eval=  4.6336  lr=0.000300
+step=260800  loss=  5.0559  eval=  4.6387  lr=0.000297
+step=261000  loss=  4.8123  eval=  4.6365  lr=0.000294
+step=261200  loss=  4.6952  eval=  4.6355  lr=0.000291
+step=261400  loss=  4.1133  eval=  4.6340  lr=0.000288
+step=261600  loss=  4.0907  eval=  4.6319  lr=0.000285
+step=261800  loss=  4.6396  eval=  4.6339  lr=0.000282
+step=262000  loss=  5.2652  eval=  4.6342  lr=0.000279
+step=262200  loss=  4.4783  eval=  4.6322  lr=0.000276
+step=262400  loss=  4.3688  eval=  4.6318  lr=0.000273
+step=262600  loss=  4.8595  eval=  4.6346  lr=0.000270
+step=262800  loss=  4.7021  eval=  4.6303  lr=0.000267
+step=263000  loss=  4.6020  eval=  4.6315  lr=0.000265
+step=263200  loss=  3.9624  eval=  4.6336  lr=0.000262
+step=263400  loss=  5.2508  eval=  4.6345  lr=0.000259
+step=263600  loss=  4.2050  eval=  4.6341  lr=0.000256
+step=263800  loss=  4.1936  eval=  4.6348  lr=0.000253
+step=264000  loss=  4.9252  eval=  4.6349  lr=0.000251
+step=264200  loss=  3.7799  eval=  4.6344  lr=0.000248
+step=264400  loss=  4.3945  eval=  4.6337  lr=0.000245
+step=264600  loss=  4.2708  eval=  4.6347  lr=0.000243
+step=264800  loss=  5.6505  eval=  4.6336  lr=0.000240
+[checkpoint] saved at step 265000
+step=265000  loss=  4.2752  eval=  4.6311  lr=0.000237
+
+When the light of Christ first appeared of sin was coming, ‘The low hath deceived to see this deceivers; and to they may reach, and the Jews, your fellowships you, and Ezekiel, it would find their heads he judged have
+
+step=265200  loss=  4.3651  eval=  4.6313  lr=0.000234
+step=265400  loss=  5.0933  eval=  4.6310  lr=0.000232
+step=265600  loss=  4.8703  eval=  4.6317  lr=0.000229
+step=265800  loss=  4.6146  eval=  4.6295  lr=0.000227
+step=266000  loss=  5.1546  eval=  4.6291  lr=0.000224
+step=266200  loss=  5.1369  eval=  4.6301  lr=0.000221
+step=266400  loss=  5.5141  eval=  4.6322  lr=0.000219
+step=266600  loss=  4.1037  eval=  4.6335  lr=0.000216
+step=266800  loss=  4.5555  eval=  4.6336  lr=0.000214
+step=267000  loss=  4.2058  eval=  4.6343  lr=0.000211
+step=267200  loss=  4.6555  eval=  4.6358  lr=0.000209
+step=267400  loss=  5.2017  eval=  4.6364  lr=0.000206
+step=267600  loss=  4.1889  eval=  4.6328  lr=0.000204
+step=267800  loss=  4.1169  eval=  4.6329  lr=0.000201
+step=268000  loss=  5.0309  eval=  4.6317  lr=0.000199
+step=268200  loss=  4.7534  eval=  4.6315  lr=0.000196
+step=268400  loss=  4.7867  eval=  4.6325  lr=0.000194
+step=268600  loss=  4.7007  eval=  4.6350  lr=0.000191
+step=268800  loss=  5.1433  eval=  4.6365  lr=0.000189
+step=269000  loss=  4.4648  eval=  4.6348  lr=0.000186
+step=269200  loss=  5.0209  eval=  4.6357  lr=0.000184
+step=269400  loss=  4.5928  eval=  4.6357  lr=0.000182
+step=269600  loss=  5.0160  eval=  4.6375  lr=0.000179
+step=269800  loss=  4.2510  eval=  4.6355  lr=0.000177
+[checkpoint] saved at step 270000
+step=270000  loss=  5.2788  eval=  4.6316  lr=0.000175
+
+When the light of Christ first appeared; and all, and was an priest are valiant to be Christ Jesus, and cover, and remembrance not keep against to become he (who in praying, and feel love; whose sufferings your shts
+
+step=270200  loss=  4.4508  eval=  4.6298  lr=0.000172
+step=270400  loss=  4.8937  eval=  4.6296  lr=0.000170
+step=270600  loss=  4.6261  eval=  4.6288  lr=0.000168
+step=270800  loss=  4.2299  eval=  4.6300  lr=0.000166
+step=271000  loss=  4.6913  eval=  4.6306  lr=0.000163
+step=271200  loss=  4.7615  eval=  4.6305  lr=0.000161
+step=271400  loss=  4.5618  eval=  4.6312  lr=0.000159
+step=271600  loss=  4.3148  eval=  4.6307  lr=0.000157
+step=271800  loss=  4.6482  eval=  4.6318  lr=0.000155
+step=272000  loss=  4.3709  eval=  4.6311  lr=0.000152
+step=272200  loss=  6.1989  eval=  4.6318  lr=0.000150
+step=272400  loss=  4.6114  eval=  4.6333  lr=0.000148
+step=272600  loss=  4.3788  eval=  4.6320  lr=0.000146
+step=272800  loss=  4.1767  eval=  4.6317  lr=0.000144
+step=273000  loss=  4.2343  eval=  4.6345  lr=0.000142
+step=273200  loss=  4.5355  eval=  4.6341  lr=0.000140
+step=273400  loss=  4.4765  eval=  4.6340  lr=0.000138
+step=273600  loss=  5.3470  eval=  4.6346  lr=0.000136
+step=273800  loss=  5.1365  eval=  4.6337  lr=0.000134
+step=274000  loss=  4.7645  eval=  4.6314  lr=0.000132
+step=274200  loss=  5.3739  eval=  4.6338  lr=0.000130
+step=274400  loss=  3.9952  eval=  4.6359  lr=0.000128
+step=274600  loss=  4.5982  eval=  4.6305  lr=0.000126
+step=274800  loss=  5.4488  eval=  4.6300  lr=0.000124
+[checkpoint] saved at step 275000
+step=275000  loss=  4.7310  eval=  4.6301  lr=0.000122
+
+When the light of Christ first appeared and they done, and the fresh which must Spirit should, no unto the truth. living man’s minds. And the expression, was that their darkness, to all all in the end, that
+
+step=275200  loss=  5.1179  eval=  4.6297  lr=0.000120
+step=275400  loss=  5.3587  eval=  4.6300  lr=0.000118
+step=275600  loss=  4.0713  eval=  4.6311  lr=0.000116
+step=275800  loss=  4.5283  eval=  4.6336  lr=0.000114
+step=276000  loss=  4.0887  eval=  4.6322  lr=0.000112
+step=276200  loss=  4.3509  eval=  4.6332  lr=0.000110
+step=276400  loss=  5.0082  eval=  4.6338  lr=0.000108
+step=276600  loss=  4.8494  eval=  4.6348  lr=0.000107
+step=276800  loss=  4.9589  eval=  4.6348  lr=0.000105
+step=277000  loss=  4.1498  eval=  4.6341  lr=0.000103
+step=277200  loss=  4.9686  eval=  4.6317  lr=0.000101
+step=277400  loss=  4.1104  eval=  4.6316  lr=0.000100
+step=277600  loss=  5.3647  eval=  4.6327  lr=0.000098
+step=277800  loss=  4.9880  eval=  4.6348  lr=0.000096
+step=278000  loss=  4.7631  eval=  4.6345  lr=0.000094
+step=278200  loss=  3.9003  eval=  4.6359  lr=0.000093
+step=278400  loss=  4.5680  eval=  4.6360  lr=0.000091
+step=278600  loss=  5.0788  eval=  4.6347  lr=0.000089
+step=278800  loss=  5.1020  eval=  4.6337  lr=0.000088
+step=279000  loss=  4.8544  eval=  4.6320  lr=0.000086
+step=279200  loss=  4.8233  eval=  4.6318  lr=0.000084
+step=279400  loss=  4.4743  eval=  4.6311  lr=0.000083
+step=279600  loss=  4.8857  eval=  4.6318  lr=0.000081
+step=279800  loss=  4.4815  eval=  4.6313  lr=0.000080
+[checkpoint] saved at step 280000
+step=280000  loss=  4.8813  eval=  4.6309  lr=0.000078
+
+When the light of Christ first appeared Jesus they gave them, that Jews with Jesus these things, have suffered a peculiar them inwardly, the false hearts, and you, nor to sacrifice, whose plough1; for their comfort will, or
+
+step=280200  loss=  4.3440  eval=  4.6320  lr=0.000076
+step=280400  loss=  4.0344  eval=  4.6307  lr=0.000075
+step=280600  loss=  4.7660  eval=  4.6293  lr=0.000073
+step=280800  loss=  4.2677  eval=  4.6297  lr=0.000072
+step=281000  loss=  5.1295  eval=  4.6302  lr=0.000070
+step=281200  loss=  4.8702  eval=  4.6297  lr=0.000069
+step=281400  loss=  5.9144  eval=  4.6278  lr=0.000068
+step=281600  loss=  4.3357  eval=  4.6282  lr=0.000066
+step=281800  loss=  5.1717  eval=  4.6299  lr=0.000065
+step=282000  loss=  4.3086  eval=  4.6309  lr=0.000063
+step=282200  loss=  5.9535  eval=  4.6315  lr=0.000062
+step=282400  loss=  5.4914  eval=  4.6319  lr=0.000060
+step=282600  loss=  4.3667  eval=  4.6319  lr=0.000059
+step=282800  loss=  4.0216  eval=  4.6318  lr=0.000058
+step=283000  loss=  4.0693  eval=  4.6310  lr=0.000056
+step=283200  loss=  4.7485  eval=  4.6304  lr=0.000055
+step=283400  loss=  4.6802  eval=  4.6313  lr=0.000054
+step=283600  loss=  5.2205  eval=  4.6313  lr=0.000053
+step=283800  loss=  4.8796  eval=  4.6311  lr=0.000051
+step=284000  loss=  4.3685  eval=  4.6307  lr=0.000050
+step=284200  loss=  4.1709  eval=  4.6300  lr=0.000049
+step=284400  loss=  4.7106  eval=  4.6299  lr=0.000048
+step=284600  loss=  4.5717  eval=  4.6308  lr=0.000046
+step=284800  loss=  4.7522  eval=  4.6298  lr=0.000045
+[checkpoint] saved at step 285000
+step=285000  loss=  4.3241  eval=  4.6298  lr=0.000044
+
+When the light of Christ first appeared up; like professions drink.star there, into all of another said the Lord by the Lord Jesus of God. Here cried, the profession to the Scripture’s book as, in the great conscience
+
+step=285200  loss=  5.3942  eval=  4.6301  lr=0.000043
+step=285400  loss=  4.0601  eval=  4.6300  lr=0.000042
+step=285600  loss=  4.6699  eval=  4.6299  lr=0.000041
+step=285800  loss=  5.3917  eval=  4.6302  lr=0.000039
+step=286000  loss=  4.5325  eval=  4.6305  lr=0.000038
+step=286200  loss=  5.6659  eval=  4.6299  lr=0.000037
+step=286400  loss=  4.6832  eval=  4.6301  lr=0.000036
+step=286600  loss=  4.0645  eval=  4.6300  lr=0.000035
+step=286800  loss=  4.4827  eval=  4.6296  lr=0.000034
+step=287000  loss=  4.5822  eval=  4.6295  lr=0.000033
+step=287200  loss=  5.4334  eval=  4.6301  lr=0.000032
+step=287400  loss=  4.6000  eval=  4.6299  lr=0.000031
+step=287600  loss=  4.4614  eval=  4.6292  lr=0.000030
+step=287800  loss=  4.0266  eval=  4.6291  lr=0.000029
+step=288000  loss=  5.5230  eval=  4.6289  lr=0.000028
+step=288200  loss=  4.4792  eval=  4.6288  lr=0.000027
+step=288400  loss=  4.2550  eval=  4.6278  lr=0.000026
+step=288600  loss=  4.3466  eval=  4.6284  lr=0.000025
+step=288800  loss=  4.0649  eval=  4.6295  lr=0.000025
+step=289000  loss=  4.1811  eval=  4.6291  lr=0.000024
+step=289200  loss=  4.4318  eval=  4.6290  lr=0.000023
+step=289400  loss=  4.7933  eval=  4.6298  lr=0.000022
+step=289600  loss=  4.0656  eval=  4.6293  lr=0.000021
+step=289800  loss=  4.4815  eval=  4.6288  lr=0.000020
+[checkpoint] saved at step 290000
+step=290000  loss=  4.3368  eval=  4.6286  lr=0.000020
+
+When the light of Christ first appeared is given of the second Seed, the hearts of truth. Amen may be by evil. Then the Gentiles of God, and root in wisdom of God; for he hath been the Lord’s teachers
+
+step=290200  loss=  4.6580  eval=  4.6290  lr=0.000019
+step=290400  loss=  4.3548  eval=  4.6282  lr=0.000018
+step=290600  loss=  4.4346  eval=  4.6288  lr=0.000017
+step=290800  loss=  3.7697  eval=  4.6283  lr=0.000017
+step=291000  loss=  4.3112  eval=  4.6289  lr=0.000016
+step=291200  loss=  4.7314  eval=  4.6282  lr=0.000015
+step=291400  loss=  5.1189  eval=  4.6280  lr=0.000014
+step=291600  loss=  5.0262  eval=  4.6281  lr=0.000014
+step=291800  loss=  5.4158  eval=  4.6281  lr=0.000013
+step=292000  loss=  4.5944  eval=  4.6280  lr=0.000013
+step=292200  loss=  3.7905  eval=  4.6282  lr=0.000012
+step=292400  loss=  4.8070  eval=  4.6282  lr=0.000011
+step=292600  loss=  4.5979  eval=  4.6281  lr=0.000011
+step=292800  loss=  4.4355  eval=  4.6282  lr=0.000010
+step=293000  loss=  4.5565  eval=  4.6281  lr=0.000010
+step=293200  loss=  4.4219  eval=  4.6277  lr=0.000009
+step=293400  loss=  4.9867  eval=  4.6280  lr=0.000009
+step=293600  loss=  4.5142  eval=  4.6276  lr=0.000008
+step=293800  loss=  5.2913  eval=  4.6275  lr=0.000008
+step=294000  loss=  5.6528  eval=  4.6275  lr=0.000007
+step=294200  loss=  4.5830  eval=  4.6274  lr=0.000007
+step=294400  loss=  5.2587  eval=  4.6272  lr=0.000006
+step=294600  loss=  4.7966  eval=  4.6273  lr=0.000006
+step=294800  loss=  4.3084  eval=  4.6271  lr=0.000005
+[checkpoint] saved at step 295000
+step=295000  loss=  4.5037  eval=  4.6270  lr=0.000005
+
+When the light of Christ first appeared, nine heavy of the inward of late did, and break great power of Christ, that are not forsake by paradise of their conscience’ cruelty and if a witness, ‘their faces of it is,
+
+step=295200  loss=  5.2164  eval=  4.6272  lr=0.000005
+step=295400  loss=  5.1349  eval=  4.6273  lr=0.000004
+step=295600  loss=  4.9973  eval=  4.6272  lr=0.000004
+step=295800  loss=  4.0939  eval=  4.6272  lr=0.000003
+step=296000  loss=  4.0496  eval=  4.6275  lr=0.000003
+step=296200  loss=  4.0662  eval=  4.6274  lr=0.000003
+step=296400  loss=  4.0864  eval=  4.6273  lr=0.000003
+step=296600  loss=  5.4447  eval=  4.6271  lr=0.000002
+step=296800  loss=  4.8747  eval=  4.6270  lr=0.000002
+step=297000  loss=  4.0706  eval=  4.6269  lr=0.000002
+step=297200  loss=  4.3839  eval=  4.6269  lr=0.000002
+step=297400  loss=  4.7047  eval=  4.6268  lr=0.000001
+step=297600  loss=  4.0420  eval=  4.6269  lr=0.000001
+step=297800  loss=  5.3955  eval=  4.6270  lr=0.000001
+step=298000  loss=  4.8150  eval=  4.6271  lr=0.000001
+step=298200  loss=  4.7404  eval=  4.6272  lr=0.000001
+step=298400  loss=  4.4833  eval=  4.6273  lr=0.000001
+step=298600  loss=  5.1218  eval=  4.6272  lr=0.000000
+step=298800  loss=  4.1486  eval=  4.6272  lr=0.000000
+step=299000  loss=  5.0009  eval=  4.6272  lr=0.000000
+step=299200  loss=  4.0018  eval=  4.6272  lr=0.000000
+step=299400  loss=  6.0277  eval=  4.6272  lr=0.000000
+step=299600  loss=  4.5931  eval=  4.6272  lr=0.000000
+step=299800  loss=  4.1109  eval=  4.6272  lr=0.000000
+[checkpoint] saved at step 300000
+[checkpoint] final save at step 300000
+
+=== timing ===
+trained 195000 steps in 35427.4s  (181.7 ms/step)
+  ->  4.0h projected:     79260 steps
+  ->  8.0h projected:    158521 steps
+  -> 10.0h projected:    198151 steps
+  -> 12.0h projected:    237782 steps
+  -> 24.0h projected:    475564 steps
+  -> 48.0h projected:    951128 steps
+ ~/jaredh159/llm  master ⇡9 *1 ?1  tmux save-buffer - | pbcopy                                                                                                                                                                                                           ✔  13h 53m 4s
+ ~/jaredh159/llm  master ⇡10 *1                                                                                                                                                                                                                                                       ✔
+

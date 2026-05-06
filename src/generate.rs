@@ -48,6 +48,43 @@ pub fn generate(
   sequence
 }
 
+/// Generate up to `max_new_tokens`, stopping early if `eos_id` is sampled.
+pub fn generate_until_eos(
+  model: &Gpt,
+  token_ids: &[usize],
+  max_new_tokens: usize,
+  eos_id: usize,
+  rand_fn: &mut dyn FnMut() -> f32,
+) -> Vec<usize> {
+  let vocab_size = model.output_proj.dim(1);
+  let mut sequence = token_ids.to_vec();
+
+  for _ in 0..max_new_tokens {
+    // 1. Run the model's forward pass on the current sequence
+    let (logits, cache) = model.forward(&sequence);
+
+    // 2. Extract the last row of logits (the prediction for the next token)
+    let next_token_logits = logits.row(sequence.len() - 1);
+
+    // 3. Reshape that row to [1, vocab_size] so softmax can operate on it
+    let reshaped = next_token_logits.reshape(vec![1, vocab_size]);
+
+    // 4. Apply softmax to get probabilities
+    let probabilities = reshaped.softmax().reshape(vec![vocab_size]);
+
+    // 5. Sample a token from the probability distribution and push
+    let token_id = sample(&probabilities, rand_fn());
+
+    sequence.push(token_id);
+
+    if token_id == eos_id {
+      return sequence;
+    }
+  }
+
+  sequence
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -100,6 +137,28 @@ mod tests {
     assert_eq!(result[1], 2);
     assert_eq!(result[2], 2);
     assert_eq!(result[3], 2);
+  }
+
+  #[test]
+  fn generate_until_eos_stops_after_sampling_eos() {
+    let eos_id = 2;
+    let mut model = Gpt::new(3, 8, 2, 1, 2, 0);
+
+    model.token_emb.set_weight(0, &[1.0, 3.0]);
+    model.token_emb.set_weight(1, &[1.0, 3.0]);
+    model.token_emb.set_weight(2, &[1.0, 3.0]);
+    model.output_proj = Tensor::new(
+      vec![
+        1.0, 0.0, -1.0, // row 0
+        -1.0, 0.0, 1.0, // row 1
+      ],
+      vec![2, 3],
+    );
+
+    let mut rand_fn = || 0.5_f32;
+    let result = generate_until_eos(&model, &[0], 5, eos_id, &mut rand_fn);
+
+    assert_eq!(result, vec![0, eos_id]);
   }
 
   #[test]

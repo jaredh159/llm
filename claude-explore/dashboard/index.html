@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>baby llm — training dashboard</title>
+<link rel="stylesheet" href="style.css" />
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<header>
+  <div class="title">
+    <h1>baby llm</h1>
+    <span id="run-id" class="muted">loading…</span>
+    <span id="run-status" class="status status-unknown">unknown</span>
+  </div>
+  <div class="controls">
+    <label class="muted">file
+      <input id="file-input" type="text" value="../runs/demo/events.jsonl" />
+    </label>
+    <label class="muted">poll
+      <select id="poll-input">
+        <option value="0">off</option>
+        <option value="3000" selected>3s</option>
+        <option value="10000">10s</option>
+        <option value="30000">30s</option>
+      </select>
+    </label>
+    <button id="reload-btn">reload</button>
+  </div>
+</header>
+
+<main>
+  <section class="summary" id="summary">
+    <div class="summary-row" id="summary-stats"></div>
+    <details class="summary-config">
+      <summary>config + corpus</summary>
+      <div class="config-grid" id="config-grid"></div>
+    </details>
+  </section>
+
+  <section class="charts">
+    <div class="chart-card">
+      <h2>loss</h2>
+      <p class="chart-help muted">train step loss · train-eval · held-out (log scale).
+        Gap between train-eval and held-out = memorization signal.</p>
+      <div class="canvas-wrap"><canvas id="loss-chart"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h2>train-eval / held-out gap</h2>
+      <p class="chart-help muted">held_out − train_eval. Trending up = increasing memorization.</p>
+      <div class="canvas-wrap"><canvas id="gap-chart"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h2>gradient norm (unclipped)</h2>
+      <p class="chart-help muted">Dashed line = clip threshold. Sustained above = clip saturation.</p>
+      <div class="canvas-wrap"><canvas id="gradnorm-chart"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h2>learning rate</h2>
+      <div class="canvas-wrap"><canvas id="lr-chart"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h2>per-layer attention entropy</h2>
+      <p class="chart-help muted">Lower = sharper. Tracks attention-circuit emergence.</p>
+      <div class="canvas-wrap"><canvas id="entropy-chart"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h2>ms / step</h2>
+      <p class="chart-help muted">Wall-clock per-step time. Spikes = perf regressions.</p>
+      <div class="canvas-wrap"><canvas id="ms-chart"></canvas></div>
+    </div>
+  </section>
+
+  <aside class="timeline">
+    <h2>timeline</h2>
+    <ul id="timeline-list"></ul>
+  </aside>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>

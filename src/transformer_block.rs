@@ -166,11 +166,15 @@ impl TransformerBlock {
     let x1 = input.add(&attn_out);
 
     // sub-layer 2: feed forward
+    //
+    // first, another layer norm preparing for FFN, w/ it's own learned params
     let (norm2_out, norm2_cache) = self.norm2.forward(&x1);
+
     // aside: MOE would be slotted in here, it's basically an expansion of FFN
     // N FFN's instead of 1, and a learned "router" that picks 2, or 8 or X experts
     // to run FFN on. the bulk of the models weights live in FFN, MOE allows more
     // specialized learning without exploding the compute at every level
+
     let (ff_out, ffn_cache) = self.ff.forward(&norm2_out);
 
     // another residual/skip connection

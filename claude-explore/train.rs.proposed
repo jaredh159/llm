@@ -1,0 +1,331 @@
+// Proposed src/bin/train.rs with JSONL event logging wired in.
+//
+// Diff vs. the current bin/train.rs is comment-marked with `// +++` for
+// added lines. The structure is otherwise identical — we just slot
+// EventLogger calls into the existing checkpoints in the loop.
+//
+// Open questions for the integrating agent (decide before merging):
+// 1. ms_per_step: this sketch uses a simple "since last log" delta. If
+//    you'd rather have an EMA over many windows, swap in a real EMA.
+// 2. Held-out eval split: the eval emit assumes you've added a
+//    `held_out_eval_windows` Vec alongside the existing `eval_windows`.
+//    Wire that in as part of Stage 19 Phase 2 — the emit shape is ready.
+// 3. Attention entropy: assumes a helper like
+//    `model.forward_with_attention_entropy(&ids) -> (logits, Vec<f32>)`
+//    that returns per-layer mean entropy. Wire that as part of Phase 3.
+// 4. Resumed runs: this sketch always opens a fresh run dir. To preserve
+//    full-trajectory logs across resumes, persist the run_dir name
+//    inside the checkpoint and reopen it on resume.
+
+#![allow(dead_code, unused_imports, unused_variables)]
+
+use std::path::Path;
+use std::time::Instant;
+
+use llm::checkpoint::{self, Checkpoint};
+use llm::event_logger::{EventLogger, new_run_dir};                            // +++
+use llm::generate::generate;
+use llm::gpt::Gpt;
+use llm::loss::cross_entropy;
+use llm::optimizer::Adam;
+use llm::rng::Rng;
+use llm::tokenizer::Tokenizer;
+use llm::training::{self, sample_window, train_step_adam};
+use serde_json::json;                                                          // +++
+
+const NUM_MERGES: usize = 8192;
+
+const CONTEXT_LEN: usize = 128;
+const D_MODEL: usize = 128;
+const NUM_HEADS: usize = 8;
+const D_FF: usize = 512;
+const NUM_LAYERS: usize = 6;
+const MAX_SEQ_LEN: usize = 128;
+
+const SEED: u64 = 42;
+const PEAK_LR: f32 = 7.0e-3;
+const NUM_STEPS: usize = 300_000;
+const WARMUP_STEPS: usize = 3_000;
+const GRAD_CLIP: f32 = 1.0;
+
+const CHECKPOINT_PATH: &str = "checkpoint.bin";
+const CHECKPOINT_EVERY: usize = 5_000;
+
+const LOG_EVERY: usize = 200;
+const GENERATE_EVERY: usize = 5_000;
+const GEN_PROMPT: &str = "When the light of Christ first appeared";
+const GEN_TOKENS: usize = 40;
+const NUM_EVAL_WINDOWS: usize = 32;
+const EVAL_SEED: u64 = 123;
+
+const RUNS_ROOT: &str = "runs";                                                // +++
+
+fn main() {
+  let path = std::env::args()
+    .nth(1)
+    .unwrap_or_else(|| "fox.txt".to_string());
+  let text = std::fs::read_to_string(&path).expect("could not read train file");
+  let ckpt_path = Path::new(CHECKPOINT_PATH);
+
+  // +++ Open the event logger before anything else so run_start lands at t≈0.
+  let run_dir = new_run_dir(RUNS_ROOT);
+  let mut logger = EventLogger::open(&run_dir).expect("open event logger");
+  // +++ Maintain a 'latest' symlink for the dashboard's default view.
+  let _ = std::fs::remove_file(Path::new(RUNS_ROOT).join("latest"));
+  let _ = std::os::unix::fs::symlink(
+    run_dir.file_name().unwrap(),
+    Path::new(RUNS_ROOT).join("latest"),
+  );
+
+  let mut rng = Rng::new(SEED);
+  let (mut model, mut adam, tokenizer, token_ids, start_step) = if ckpt_path.exists() {
+    eprintln!("\n=== Resume ===");
+    let Checkpoint { model, adam, tokenizer } =
+      checkpoint::load(ckpt_path).expect("checkpoint load failed");
+    let token_ids = tokenizer.encode(&text);
+    let start_step = adam.t;
+    (model, adam, tokenizer, token_ids, start_step)
+  } else {
+    eprintln!("\n=== Fresh run ===");
+    let mut tokenizer = Tokenizer::new();
+    tokenizer.train(&text, NUM_MERGES);
+    let token_ids = tokenizer.encode(&text);
+    let mut model = Gpt::new(
+      tokenizer.vocab_size(), MAX_SEQ_LEN, D_MODEL, NUM_HEADS, D_FF, NUM_LAYERS,
+    );
+    model.randomize_weights(&mut rng);
+    let adam = Adam::new(&model, 0.0);
+    (model, adam, tokenizer, token_ids, 0usize)
+  };
+
+  // +++ Emit run_start once we know the corpus + tokenizer. This is a
+  // single chunky event that anchors everything that follows.
+  let git_commit = git_short_commit();
+  let git_dirty = git_dirty();
+  logger.emit(json!({
+    "event": "run_start",
+    "ts": iso_now(),
+    "run_id": run_dir.file_name().unwrap().to_string_lossy(),
+    "git_commit": git_commit,
+    "git_dirty": git_dirty,
+    "resumed_from_step": start_step,
+    "config": {
+      "seed": SEED,
+      "num_merges": NUM_MERGES,
+      "context_len": CONTEXT_LEN,
+      "d_model": D_MODEL,
+      "num_heads": NUM_HEADS,
+      "d_ff": D_FF,
+      "num_layers": NUM_LAYERS,
+      "max_seq_len": MAX_SEQ_LEN,
+      "peak_lr": PEAK_LR,
+      "num_steps": NUM_STEPS,
+      "warmup_steps": WARMUP_STEPS,
+      "grad_clip": GRAD_CLIP,
+      "checkpoint_every": CHECKPOINT_EVERY,
+      "log_every": LOG_EVERY,
+      "generate_every": GENERATE_EVERY,
+      "num_eval_windows": NUM_EVAL_WINDOWS,
+      "eval_seed": EVAL_SEED,
+    },
+    "corpus": {
+      // Stage 19 will turn this into a per-document list. The shape below is
+      // the target — fill `docs` once `corpus::read_corpus_documents` lands.
+      "paths": [path.clone()],
+      "docs": [{ "path": path, "bytes": text.len(), "tokens": token_ids.len() }],
+      "total_tokens": token_ids.len(),
+      "vocab_size": tokenizer.vocab_size(),
+      // "eos_id": tokenizer.special_token_id("<|eos|>"),  // Stage 19 phase 1
+      // "held_out_tokens": held_out_token_ids.len(),      // Stage 19 phase 2
+    },
+  }));
+  logger.flush();
+
+  let mut eval_rng = Rng::new(EVAL_SEED);
+  let eval_windows: Vec<(Vec<usize>, Vec<usize>)> = (0..NUM_EVAL_WINDOWS)
+    .map(|_| {
+      let offset = eval_rng.next_range(0, token_ids.len() - CONTEXT_LEN - 1);
+      sample_window(&token_ids, offset, CONTEXT_LEN)
+    })
+    .collect();
+  // +++ Stage 19 phase 2: build a parallel `held_out_eval_windows` from the
+  //     held-out token slice and use it on the `eval` emit below.
+
+  let train_start = Instant::now();
+  let mut window_start = Instant::now();                                       // +++
+
+  for step in start_step..NUM_STEPS {
+    let offset = rng.next_range(0, token_ids.len() - CONTEXT_LEN - 1);
+    let (inputs, targets) = training::sample_window(&token_ids, offset, CONTEXT_LEN);
+    adam.lr = llm::optimizer::lr_schedule(step, WARMUP_STEPS, NUM_STEPS, PEAK_LR);
+
+    // +++ Plumb the unclipped grad norm out. Currently train_step_adam returns
+    //     only the loss; either change its signature to (loss, grad_norm) or
+    //     add a sibling `train_step_adam_with_norm`. The emit below assumes
+    //     the former.
+    let (loss, grad_norm) = train_step_adam(&mut model, &inputs, &targets, &mut adam, GRAD_CLIP);
+
+    if step % LOG_EVERY == 0 && step > start_step {
+      let elapsed_window = window_start.elapsed();                             // +++
+      let ms_per_step = (elapsed_window.as_secs_f32() * 1000.0)
+        / LOG_EVERY as f32;                                                    // +++
+      window_start = Instant::now();                                           // +++
+
+      let train_eval_loss: f32 = eval_windows
+        .iter()
+        .map(|(i, t)| cross_entropy(&model.forward(i).0, t))
+        .sum::<f32>() / eval_windows.len() as f32;
+      // +++ Stage 19 phase 2: compute held_out_eval_loss the same way using
+      //     held_out_eval_windows. Stub for now uses the same number.
+      let held_out_eval_loss = train_eval_loss;
+      // +++ Stage 19 phase 3: per-layer mean attention entropy. Empty Vec
+      //     until the helper lands, so the dashboard just shows nothing
+      //     for that chart.
+      let attention_entropy_per_layer: Vec<f32> = vec![];
+
+      // +++ Replace the existing eprintln! with two emits. (Keeping the
+      //     eprintln! is fine too — they're not exclusive.)
+      logger.emit(json!({
+        "event": "train_step",
+        "step": step,
+        "loss": loss,
+        "lr": adam.lr,
+        "grad_norm": grad_norm,
+        "grad_clipped": grad_norm > GRAD_CLIP,
+        "ms_per_step": ms_per_step,
+      }));
+      logger.emit(json!({
+        "event": "eval",
+        "step": step,
+        "train_eval_loss": train_eval_loss,
+        "held_out_eval_loss": held_out_eval_loss,
+        "attention_entropy_per_layer": attention_entropy_per_layer,
+      }));
+      logger.flush();
+
+      eprintln!(
+        "step={step:>6}  loss={loss:>8.4}  eval={train_eval_loss:>8.4}  lr={lr:>8.6}  gn={gn:>5.2}",
+        lr = adam.lr, gn = grad_norm,
+      );
+    }
+
+    if step % GENERATE_EVERY == 0 && step > 0 {
+      let ids = generate(
+        &model,
+        &tokenizer.encode(GEN_PROMPT),
+        GEN_TOKENS,
+        &mut || rng.next_f32(),
+      );
+      let decoded = tokenizer.decode(&ids);
+      let completion = String::from_utf8_lossy(&decoded).into_owned();
+      println!("\n{completion}\n");
+
+      logger.emit(json!({                                                      // +++
+        "event": "sample",
+        "step": step,
+        "prompt": GEN_PROMPT,
+        "completion": completion,
+        "num_tokens": GEN_TOKENS,
+        "stopped_on_eos": false, // flip true once generate_until_eos lands
+      }));
+      logger.flush();
+    }
+
+    if adam.t % CHECKPOINT_EVERY == 0 {
+      save_checkpoint_atomic(ckpt_path, &model, &adam, &tokenizer);
+      let size = std::fs::metadata(ckpt_path).map(|m| m.len()).unwrap_or(0);
+      logger.emit(json!({                                                      // +++
+        "event": "checkpoint",
+        "step": adam.t,
+        "path": CHECKPOINT_PATH,
+        "size_bytes": size,
+      }));
+      logger.flush();
+      eprintln!("[checkpoint] saved at step {}", adam.t);
+    }
+  }
+
+  save_checkpoint_atomic(ckpt_path, &model, &adam, &tokenizer);
+
+  let elapsed = train_start.elapsed();
+  let secs = elapsed.as_secs_f32();
+  let steps_done = (NUM_STEPS - start_step).max(1);
+  let per_step_ms = (secs * 1000.0) / steps_done as f32;
+
+  // +++ Final summary event. Pull the latest losses from the most recent
+  //     eval — or just recompute one more time if you want fresh numbers.
+  logger.emit(json!({
+    "event": "run_end",
+    "step": NUM_STEPS,
+    "reason": "completed",
+    "ms_per_step_avg": per_step_ms,
+    // "final_train_loss": ..., "final_held_out_eval_loss": ...,
+  }));
+  logger.flush();
+
+  println!("\n=== timing ===");
+  println!("trained {steps_done} steps in {:.1}s  ({:.1} ms/step)", secs, per_step_ms);
+}
+
+// --- helpers below this line are illustrative; drop them in src/util.rs or
+// --- inline them in train.rs as you prefer.
+
+fn git_short_commit() -> String {
+  std::process::Command::new("git")
+    .args(["rev-parse", "--short", "HEAD"])
+    .output()
+    .ok()
+    .and_then(|o| String::from_utf8(o.stdout).ok())
+    .map(|s| s.trim().to_string())
+    .unwrap_or_default()
+}
+
+fn git_dirty() -> bool {
+  std::process::Command::new("git")
+    .args(["status", "--porcelain"])
+    .output()
+    .ok()
+    .map(|o| !o.stdout.is_empty())
+    .unwrap_or(false)
+}
+
+fn iso_now() -> String {
+  // Milliseconds-precision UTC. Same algorithm as new_run_dir but with a `T`
+  // separator and `Z` suffix. (Or: add `chrono` and skip this.)
+  use std::time::{SystemTime, UNIX_EPOCH};
+  let dur = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+  let secs = dur.as_secs();
+  let ms = dur.subsec_millis();
+  let days = (secs / 86_400) as i64;
+  let mut sod = (secs % 86_400) as u32;
+  let hh = sod / 3600; sod %= 3600;
+  let mm = sod / 60;
+  let ss = sod % 60;
+  let z = days + 719_468;
+  let era = z.div_euclid(146_097);
+  let doe = (z - era * 146_097) as u64;
+  let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+  let y = yoe as i64 + era * 400;
+  let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+  let mp = (5 * doy + 2) / 153;
+  let d = doy - (153 * mp + 2) / 5 + 1;
+  let m = if mp < 10 { mp + 3 } else { mp - 9 };
+  let year = if m <= 2 { y + 1 } else { y };
+  format!("{year:04}-{m:02}-{d:02}T{hh:02}:{mm:02}:{ss:02}.{ms:03}Z")
+}
+
+fn save_checkpoint_atomic(path: &Path, model: &Gpt, adam: &Adam, tokenizer: &Tokenizer) {
+  #[derive(serde::Serialize)]
+  struct CheckpointRef<'a> {
+    model: &'a Gpt,
+    adam: &'a Adam,
+    tokenizer: &'a Tokenizer,
+  }
+  let tmp = path.with_extension("bin.tmp");
+  let file = std::fs::File::create(&tmp).expect("create tmp checkpoint");
+  let mut writer = std::io::BufWriter::new(file);
+  let cp = CheckpointRef { model, adam, tokenizer };
+  bincode::serialize_into(&mut writer, &cp).expect("serialize checkpoint");
+  drop(writer);
+  std::fs::rename(&tmp, path).expect("atomic rename checkpoint");
+}
