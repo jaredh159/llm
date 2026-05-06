@@ -150,6 +150,24 @@ mod tests {
     assert_eq!(loaded.tokenizer.vocab, original.tokenizer.vocab);
   }
 
+  #[test]
+  fn checkpoint_round_trips_tokenizer_special_tokens() {
+    let model = Gpt::new(4, 8, 4, 1, 8, 1);
+    let adam = Adam::new(&model, 1e-3);
+    let mut tokenizer = Tokenizer::new();
+    tokenizer.train("ab ab", 1);
+    let eos_id = tokenizer.add_special_token("<|eos|>");
+
+    let original = Checkpoint { model, adam, tokenizer };
+
+    let path = std::env::temp_dir().join("llm_checkpoint_special_tokens.bin");
+    save(&path, &original).expect("save");
+    let loaded = load(&path).expect("load");
+
+    assert_eq!(loaded.tokenizer.special_token_id("<|eos|>"), Some(eos_id));
+    assert_eq!(loaded.tokenizer.vocab_size(), 258);
+  }
+
   /// The integration test that justifies this whole stage: resuming
   /// from a checkpoint must produce *bit-for-bit identical* weights
   /// and optimizer state to what continuous (un-paused) training would

@@ -4,6 +4,7 @@ use std::collections::HashMap;
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Tokenizer {
   pub vocab: Vec<Vec<u8>>,
+  special_tokens: HashMap<String, usize>,
   index: HashMap<Vec<u8>, usize>,
   merges: Vec<(usize, usize)>,
 }
@@ -12,6 +13,7 @@ impl Tokenizer {
   pub fn new() -> Self {
     let mut t = Tokenizer {
       vocab: Vec::with_capacity(u8::MAX as usize),
+      special_tokens: HashMap::with_capacity(8),
       index: HashMap::with_capacity(u8::MAX as usize),
       merges: vec![],
     };
@@ -52,7 +54,23 @@ impl Tokenizer {
     encoded
   }
 
+  pub fn add_special_token(&mut self, token: &str) -> usize {
+    if let Some(id) = self.special_token_id(token) {
+      return id;
+    }
+    let next_id = self.vocab_size();
+    self.special_tokens.insert(token.into(), next_id);
+    next_id
+  }
+
+  pub fn special_token_id(&self, token: &str) -> Option<usize> {
+    self.special_tokens.get(token).copied()
+  }
+
   pub fn train(&mut self, text: &str, num_merges: usize) {
+    if self.special_tokens.len() > 0 {
+      panic!("Must train without special tokens");
+    }
     let chunks = Tokenizer::pretokenize(text);
     let mut encoded = vec![];
     for chunk in &chunks {
@@ -114,15 +132,37 @@ impl Tokenizer {
   }
 
   pub fn vocab_size(&self) -> usize {
-    self.vocab.len()
+    self.vocab.len() + self.special_tokens.len()
   }
 
   pub fn decode(&self, token_ids: &[usize]) -> Vec<u8> {
     let mut decoded = vec![];
     for id in token_ids {
-      decoded.extend_from_slice(&self.vocab[*id]);
+      if *id < self.vocab.len() {
+        decoded.extend_from_slice(&self.vocab[*id]);
+      } else if !self.special_tokens.values().any(|&sid| sid == *id) {
+        panic!("Unknown token ID: {}", id);
+      }
     }
     decoded
+  }
+
+  pub fn decode_debug(&self, token_ids: &[usize]) -> String {
+    let mut decoded = vec![];
+    for id in token_ids {
+      if *id < self.vocab.len() {
+        decoded.extend_from_slice(&self.vocab[*id]);
+      } else if let Some(special) = self
+        .special_tokens
+        .iter()
+        .find_map(|(s, sid)| if sid == id { Some(s) } else { None })
+      {
+        decoded.extend_from_slice(special.as_bytes());
+      } else {
+        panic!("Unknown token ID: {}", id);
+      }
+    }
+    String::from_utf8_lossy(&decoded).to_string()
   }
 }
 
@@ -212,6 +252,100 @@ mod tests {
   fn tokenizer_starts_with_byte_vocab() {
     let tokenizer = Tokenizer::new();
     assert_eq!(tokenizer.vocab_size(), 256); // all possible bytes
+  }
+
+  #[test]
+  fn special_tokens_are_assigned_after_learned_vocab() {
+    let mut tokenizer = Tokenizer::new();
+    tokenizer.train("ab ab", 1);
+
+    let eos_id = tokenizer.add_special_token("<|eos|>");
+
+    assert_eq!(eos_id, 257); // 256 base bytes + 1 learned merge
+    assert_eq!(tokenizer.special_token_id("<|eos|>"), Some(eos_id));
+    assert_eq!(tokenizer.vocab_size(), 258); // learned vocab + EOS
+  }
+
+  #[test]
+  fn multiple_special_tokens_get_distinct_consecutive_ids() {
+    let mut tokenizer = Tokenizer::new();
+    tokenizer.train("ab ab", 1);
+
+    let eos_id = tokenizer.add_special_token("<|eos|>");
+    let user_id = tokenizer.add_special_token("<|user|>");
+    let assistant_id = tokenizer.add_special_token("<|assistant|>");
+
+    assert_eq!(eos_id, 257);
+    assert_eq!(user_id, 258);
+    assert_eq!(assistant_id, 259);
+    assert_eq!(tokenizer.vocab_size(), 260);
+  }
+
+  #[test]
+  fn decode_skips_special_tokens() {
+    let mut tokenizer = Tokenizer::new();
+    tokenizer.train("hi hi", 1);
+    let eos_id = tokenizer.add_special_token("<|eos|>");
+
+    let mut ids = tokenizer.encode("hi");
+    ids.push(eos_id);
+    ids.extend(tokenizer.encode(" hi"));
+
+    assert_eq!(s(&tokenizer.decode(&ids)), "hi hi");
+  }
+
+  #[test]
+  fn decode_debug_renders_special_token_markers() {
+    let mut tokenizer = Tokenizer::new();
+    tokenizer.train("hi hi", 1);
+    let eos_id = tokenizer.add_special_token("<|eos|>");
+    let user_id = tokenizer.add_special_token("<|user|>");
+
+    let mut ids = tokenizer.encode("hi");
+    ids.push(eos_id);
+    ids.push(user_id);
+    ids.extend(tokenizer.encode(" hi"));
+
+    assert_eq!(tokenizer.decode_debug(&ids), "hi<|eos|><|user|> hi");
+  }
+
+  #[test]
+  fn decode_debug_handles_non_utf8_byte_tokens_lossily() {
+    let tokenizer = Tokenizer::new();
+    let expected = String::from_utf8_lossy(&[b'a', 255]).into_owned();
+
+    assert_eq!(tokenizer.decode_debug(&[b'a' as usize, 255]), expected);
+  }
+
+  #[test]
+  #[should_panic]
+  fn decode_panics_on_unknown_token_ids() {
+    let mut tokenizer = Tokenizer::new();
+    tokenizer.add_special_token("<|eos|>");
+
+    tokenizer.decode(&[tokenizer.vocab_size()]);
+  }
+
+  #[test]
+  fn adding_same_special_token_twice_is_idempotent() {
+    let mut tokenizer = Tokenizer::new();
+    tokenizer.train("ab ab", 1);
+
+    let first_eos_id = tokenizer.add_special_token("<|eos|>");
+    let second_eos_id = tokenizer.add_special_token("<|eos|>");
+
+    assert_eq!(second_eos_id, first_eos_id);
+    assert_eq!(tokenizer.special_token_id("<|eos|>"), Some(first_eos_id));
+    assert_eq!(tokenizer.vocab_size(), 258); // 256 base bytes + 1 merge + 1 EOS
+  }
+
+  #[test]
+  #[should_panic]
+  fn train_panics_after_special_tokens_are_registered() {
+    let mut tokenizer = Tokenizer::new();
+    tokenizer.add_special_token("<|eos|>");
+
+    tokenizer.train("ab ab", 1);
   }
 
   #[test]

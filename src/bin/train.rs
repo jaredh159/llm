@@ -61,21 +61,23 @@ const NUM_EVAL_WINDOWS: usize = 32;
 const EVAL_SEED: u64 = 123;
 
 fn main() {
-  let path = std::env::args()
-    .nth(1)
-    .unwrap_or_else(|| "fox.txt".to_string());
-
-  let text = std::fs::read_to_string(&path).expect("could not read train file");
+  let args: Vec<String> = std::env::args().collect();
+  let paths = llm::corpus::corpus_paths_from_args(&args);
+  let docs = llm::corpus::read_corpus_documents(&paths).expect("read corpus documents");
+  let docs_texts: Vec<&str> = docs.iter().map(|doc| doc.text.as_str()).collect();
   let ckpt_path = Path::new(CHECKPOINT_PATH);
 
   // ---------- Phase 1: Load checkpoint OR fresh init ----------
   let mut rng = Rng::new(SEED);
-  let (mut model, mut adam, tokenizer, token_ids, start_step) = if ckpt_path.exists() {
+  let (mut model, mut adam, tokenizer, token_ids, start_step, eos_id) = if ckpt_path.exists() {
     eprintln!("\n=== Resume ===");
     eprintln!("loading checkpoint from {}", ckpt_path.display());
     let Checkpoint { model, adam, tokenizer } =
       checkpoint::load(ckpt_path).expect("checkpoint load failed");
-    let token_ids = tokenizer.encode(&text);
+    let eos_id = tokenizer
+      .special_token_id("<|eos|>")
+      .expect("checkpoint tokenizer missing EOS");
+    let token_ids = training::encode_documents_with_eos(&tokenizer, &docs_texts, eos_id);
     let start_step = adam.t;
     eprintln!(
       "resumed at step {}: vocab={}, tokens={}",
@@ -83,29 +85,32 @@ fn main() {
       tokenizer.vocab_size(),
       token_ids.len(),
     );
-    (model, adam, tokenizer, token_ids, start_step)
+    (model, adam, tokenizer, token_ids, start_step, eos_id)
   } else {
     eprintln!("\n=== Fresh run ===");
     eprintln!(
       "no checkpoint at {} — starting from scratch",
       ckpt_path.display()
     );
+    let all_texts = docs_texts.join("\n");
     eprintln!(
       "training tokenizer on {} bytes with {} merges...",
-      text.len(),
+      all_texts.len(),
       NUM_MERGES,
     );
     let mut tokenizer = Tokenizer::new();
     let t0 = Instant::now();
-    tokenizer.train(&text, NUM_MERGES);
+    tokenizer.train(&all_texts, NUM_MERGES);
     eprintln!("tokenizer training took {:?}", t0.elapsed());
+    let eos_id = tokenizer.add_special_token("<|eos|>");
+    let n_specials = tokenizer.vocab_size() - tokenizer.vocab.len();
     eprintln!(
-      "vocab size: {} (256 base + {} merges)",
+      "vocab size: {} (256 base + {} merges + {} special)",
       tokenizer.vocab_size(),
       NUM_MERGES,
+      n_specials,
     );
-    let token_ids = tokenizer.encode(&text);
-    eprintln!("num tokens: {}", token_ids.len());
+    let token_ids = training::encode_documents_with_eos(&tokenizer, &docs_texts, eos_id);
 
     let mut model = Gpt::new(
       tokenizer.vocab_size(),
@@ -117,8 +122,30 @@ fn main() {
     );
     model.randomize_weights(&mut rng);
     let adam = Adam::new(&model, 0.0);
-    (model, adam, tokenizer, token_ids, 0usize)
+    (model, adam, tokenizer, token_ids, 0usize, eos_id)
   };
+
+  // ---------- Corpus inventory ----------
+  // Per-doc counts come from re-encoding each doc once on its own. That
+  // duplicates work, but it's tiny next to a 300k-step training loop and
+  // keeps `encode_documents_with_eos` single-purpose. The gap between
+  // sum(per-doc) and token_ids.len() is exactly the number of spliced
+  // EOS markers (= docs.len() - 1) — handy as a built-in sanity check.
+  eprintln!("\n=== Corpus inventory ===");
+  let mut sum_doc_tokens = 0usize;
+  for doc in &docs {
+    let n = tokenizer.encode(&doc.text).len();
+    sum_doc_tokens += n;
+    let name = doc.path.file_name().and_then(|s| s.to_str()).unwrap_or("?");
+    eprintln!("  {name:<24} {n:>10} tokens");
+  }
+  eprintln!(
+    "  {:<24} {:>10} tokens  ({} docs, {} EOS)",
+    "total",
+    token_ids.len(),
+    docs.len(),
+    token_ids.len().saturating_sub(sum_doc_tokens),
+  );
 
   // ---------- Phase 2: Eval windows (deterministic across resumes) ----------
   let mut eval_rng = Rng::new(EVAL_SEED);
@@ -150,10 +177,11 @@ fn main() {
     }
 
     if step % GENERATE_EVERY == 0 {
-      let ids = generate(
+      let ids = llm::generate::generate_until_eos(
         &model,
         &tokenizer.encode(GEN_PROMPT),
         GEN_TOKENS,
+        eos_id,
         &mut || rng.next_f32(),
       );
       let decoded = tokenizer.decode(&ids);

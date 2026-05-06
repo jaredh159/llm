@@ -1,6 +1,31 @@
 use crate::gpt::Gpt;
 use crate::loss::*;
 use crate::optimizer::{Adam, clip_grad_norm};
+use crate::tokenizer::Tokenizer;
+
+/// Encode documents independently and splice `eos_id` between adjacent
+/// documents.
+pub fn encode_documents_with_eos(
+  tokenizer: &Tokenizer,
+  documents: &[&str],
+  eos_id: usize,
+) -> Vec<usize> {
+  // TODO: encode each document separately and put eos_id between documents.
+  // let mut tokenized_docs = Vec::with_capacity(documents.len());
+  let tokenized_docs = documents
+    .iter()
+    .map(|doc| tokenizer.encode(doc))
+    .collect::<Vec<_>>();
+  let len = tokenized_docs.iter().map(|d| d.len()).sum::<usize>();
+  let mut joined = Vec::with_capacity(len + tokenized_docs.len());
+  for doc in &tokenized_docs {
+    joined.extend_from_slice(doc);
+    joined.push(eos_id);
+  }
+  joined.pop();
+
+  joined
+}
 
 /// Split a token sequence into `(inputs, targets)` for next-token prediction.
 ///
@@ -83,6 +108,49 @@ mod tests {
   use super::*;
   use crate::gpt::Gpt;
   use crate::loss::cross_entropy;
+
+  #[test]
+  fn encode_documents_with_eos_splices_eos_between_documents() {
+    let mut tokenizer = Tokenizer::new();
+    let eos_id = tokenizer.add_special_token("<|eos|>");
+
+    let ids = encode_documents_with_eos(&tokenizer, &["ab", "cd", "ef"], eos_id);
+
+    assert_eq!(
+      ids,
+      vec![
+        b'a' as usize,
+        b'b' as usize,
+        eos_id,
+        b'c' as usize,
+        b'd' as usize,
+        eos_id,
+        b'e' as usize,
+        b'f' as usize,
+      ]
+    );
+  }
+
+  #[test]
+  fn encode_documents_with_eos_uses_supplied_eos_id() {
+    let mut tokenizer = Tokenizer::new();
+    let sep_id = tokenizer.add_special_token("<|document-boundary|>");
+
+    let ids = encode_documents_with_eos(&tokenizer, &["a", "b"], sep_id);
+
+    assert_eq!(ids, vec![b'a' as usize, sep_id, b'b' as usize]);
+  }
+
+  #[test]
+  fn encode_documents_with_eos_does_not_let_merges_cross_documents() {
+    let mut tokenizer = Tokenizer::new();
+    tokenizer.train("abababab", 1);
+    let eos_id = tokenizer.add_special_token("<|eos|>");
+
+    let ids = encode_documents_with_eos(&tokenizer, &["a", "b"], eos_id);
+
+    assert_eq!(ids, vec![b'a' as usize, eos_id, b'b' as usize]);
+  }
 
   #[test]
   fn untrained_model_has_maximum_entropy_loss() {
