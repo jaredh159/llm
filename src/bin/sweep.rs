@@ -265,7 +265,7 @@ fn run_one(cfg: &RunConfig, tokenizer: &Tokenizer, token_ids: &[usize]) -> RunRe
     let offset = rng.next_range(0, token_ids.len() - cfg.context_len - 1);
     let (inputs, targets) = sample_window(token_ids, offset, cfg.context_len);
     adam.lr = llm::optimizer::lr_schedule(step, warmup, cfg.num_steps, cfg.peak_lr);
-    let loss = training::train_step_adam(&mut model, &inputs, &targets, &mut adam, 1.0);
+    let (loss, _grad_norm) = training::train_step_adam(&mut model, &inputs, &targets, &mut adam, 1.0);
     last_train_loss = loss;
 
     if step % LOG_EVERY == 0 || step + 1 == cfg.num_steps {

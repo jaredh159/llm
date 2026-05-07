@@ -4,6 +4,7 @@ pub mod attention;
 pub mod checkpoint;
 pub mod corpus;
 pub mod embedding;
+pub mod event_logger;
 pub mod ffn;
 pub mod generate;
 pub mod gpt;

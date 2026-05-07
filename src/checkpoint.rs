@@ -32,11 +32,18 @@ use crate::{gpt::Gpt, optimizer::Adam, tokenizer::Tokenizer};
 /// Keep the field set minimal but complete: every piece of state the
 /// training loop *reads* between steps must round-trip through here,
 /// or resume will silently diverge from the un-paused run.
+///
+/// `run_dir` carries the relative path to the JSONL events log that
+/// belongs to this training run. Persisted so that resumes append to
+/// the same `events.jsonl` instead of starting a fresh run dir on
+/// every `cargo run`. `None` means "no logger context yet" — the resume
+/// path treats that as "open a new run dir".
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Checkpoint {
   pub model: Gpt,
   pub adam: Adam,
   pub tokenizer: Tokenizer,
+  pub run_dir: Option<String>,
 }
 
 /// Convenience alias for the two error sources `save` / `load` both
@@ -111,7 +118,7 @@ mod tests {
     adam.v.d_output_proj.data[0] = 0.25;
 
     let tokenizer = Tokenizer::new();
-    let original = Checkpoint { model, adam, tokenizer };
+    let original = Checkpoint { model, adam, tokenizer, run_dir: None };
 
     let path = std::env::temp_dir().join("llm_checkpoint_roundtrip.bin");
     save(&path, &original).expect("save");
@@ -158,7 +165,7 @@ mod tests {
     tokenizer.train("ab ab", 1);
     let eos_id = tokenizer.add_special_token("<|eos|>");
 
-    let original = Checkpoint { model, adam, tokenizer };
+    let original = Checkpoint { model, adam, tokenizer, run_dir: None };
 
     let path = std::env::temp_dir().join("llm_checkpoint_special_tokens.bin");
     save(&path, &original).expect("save");
@@ -224,27 +231,28 @@ mod tests {
     let mut model_a = make_seeded_model();
     let mut adam_a = Adam::new(&model_a, 1e-3);
     for _ in 0..6 {
-      train_step_adam(&mut model_a, &inputs, &targets, &mut adam_a, f32::INFINITY);
+      let _ = train_step_adam(&mut model_a, &inputs, &targets, &mut adam_a, f32::INFINITY);
     }
 
     // Run B: 3 steps, save, load, 3 more steps.
     let mut model_b = make_seeded_model();
     let mut adam_b = Adam::new(&model_b, 1e-3);
     for _ in 0..3 {
-      train_step_adam(&mut model_b, &inputs, &targets, &mut adam_b, f32::INFINITY);
+      let _ = train_step_adam(&mut model_b, &inputs, &targets, &mut adam_b, f32::INFINITY);
     }
     let path = std::env::temp_dir().join("llm_checkpoint_resume.bin");
     let checkpoint = Checkpoint {
       model: model_b,
       adam: adam_b,
       tokenizer: Tokenizer::new(),
+      run_dir: None,
     };
     save(&path, &checkpoint).expect("save");
     let loaded = load(&path).expect("load");
     let mut model_b = loaded.model;
     let mut adam_b = loaded.adam;
     for _ in 0..3 {
-      train_step_adam(&mut model_b, &inputs, &targets, &mut adam_b, f32::INFINITY);
+      let _ = train_step_adam(&mut model_b, &inputs, &targets, &mut adam_b, f32::INFINITY);
     }
 
     // The whole-stage claim: A and B are bit-identical. Serialize each

@@ -93,7 +93,7 @@ impl Tensor {
   /// Reshape the tensor to a new shape. Total number of elements must stay the same.
   /// Returns a new tensor with the same data but different shape.
   pub fn reshape(&self, new_shape: Vec<usize>) -> Tensor {
-    assert!(self.data.len() == new_shape.iter().product());
+    assert!(self.data.len() == new_shape.iter().product::<usize>());
     Tensor::new(self.data.clone(), new_shape)
   }
 
