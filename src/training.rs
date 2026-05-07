@@ -75,8 +75,10 @@ pub fn train_step(model: &mut Gpt, inputs: &[usize], targets: &[usize], lr: f32)
 /// One full Adam training step. Same contract as `train_step` — runs
 /// forward, computes cross-entropy loss, runs backward, clips the global
 /// gradient L2 norm to `max_grad_norm`, then applies one Adam update.
-/// Returns the loss computed *before* the update, so a monotone-descending
-/// sequence of returned losses means training is working.
+/// Returns `(loss, unclipped_grad_norm)` — both measured *before* the
+/// update lands. Loss is the curve to watch; the unclipped grad norm is
+/// what training diagnostics chart (clip saturation = sustained values
+/// above the clip threshold).
 ///
 /// The `Adam` holds per-parameter state (`m`, `v`, `t`) and must be
 /// constructed once with `Adam::new(&model, lr)` before the loop —
@@ -93,14 +95,14 @@ pub fn train_step_adam(
   targets: &[usize],
   adam: &mut Adam,
   max_grad_norm: f32,
-) -> f32 {
+) -> (f32, f32) {
   let (logits, cache) = model.forward(inputs);
   let loss = cross_entropy(&logits, targets);
   let d_logits = cross_entropy_backward(&logits, targets);
   let mut grads = model.backward(inputs, &d_logits, &cache);
-  clip_grad_norm(&mut grads, max_grad_norm);
+  let grad_norm = clip_grad_norm(&mut grads, max_grad_norm);
   adam.step(model, &grads);
-  loss
+  (loss, grad_norm)
 }
 
 #[cfg(test)]
@@ -357,7 +359,7 @@ mod tests {
     for _ in 0..num_steps {
       let offset = rng.next_range(0, max_offset);
       let (inputs, targets) = sample_window(&tokens, offset, context_len);
-      train_step_adam(&mut model, &inputs, &targets, &mut adam, 1.0);
+      let _ = train_step_adam(&mut model, &inputs, &targets, &mut adam, 1.0);
     }
 
     let final_loss = cross_entropy(&model.forward(&probe_inputs).0, &probe_targets);
