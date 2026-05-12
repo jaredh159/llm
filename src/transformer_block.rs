@@ -19,6 +19,15 @@ pub struct TransformerBlockCache {
   norm2_out: Tensor,
 }
 
+impl TransformerBlockCache {
+  /// Mean attention entropy (in nats) for this block's self-attention,
+  /// averaged across heads and query positions. See
+  /// `AttentionCache::mean_entropy` for the per-head definition.
+  pub fn attn_mean_entropy(&self) -> f32 {
+    self.self_attn.mean_entropy()
+  }
+}
+
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct TransformerBlock {
   pub ff: FeedForward,

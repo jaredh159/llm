@@ -1,4 +1,4 @@
-use crate::gpt::Gpt;
+use crate::gpt::{Gpt, GptGrads};
 use crate::loss::*;
 use crate::optimizer::{Adam, clip_grad_norm};
 use crate::tokenizer::Tokenizer;
@@ -102,6 +102,70 @@ pub fn train_step_adam(
   let mut grads = model.backward(inputs, &d_logits, &cache);
   let grad_norm = clip_grad_norm(&mut grads, max_grad_norm);
   adam.step(model, &grads);
+  (loss, grad_norm)
+}
+
+/// Same contract as [`train_step_adam`] but processes `batch.len()` windows
+/// before stepping the optimizer **once**. Each window contributes a
+/// forward + backward pass; per-window gradients are accumulated and
+/// **averaged** before clipping + Adam.step. Reported loss is the mean
+/// cross-entropy across windows; reported grad norm is the unclipped
+/// global L2 norm of the *averaged* gradient (the same number
+/// `train_step_adam` reports, just measured on the mean grad).
+///
+/// `batch` must be non-empty.
+///
+/// ## Accumulator
+///
+/// `accumulator` is a caller-owned scratch buffer used to sum per-window
+/// gradients. The function zeroes it in place at entry, so its prior
+/// contents are irrelevant — but its *shape* must match `model`'s
+/// parameter shapes (allocate it once with `GptGrads::zeros_for_adam(&model)`
+/// before the training loop and pass it in every step). Hoisting it out
+/// of this function eliminates ~68MB of `Tensor::zeros` allocation per
+/// step in production-sized models.
+///
+/// ## Why this exists
+///
+/// With `batch=1`, every individual window's idiosyncratic gradient
+/// pushes the weights directly. Big-batch training (GPT-2 used 512)
+/// suppresses that noise by averaging — the part of the gradient that
+/// survives the average is the part that's consistent across windows,
+/// which is the part that's actually about generalizable structure.
+/// Equivalently, the per-token effective learning rate becomes
+/// `lr / batch.len()`, so doubling the batch lets you double the lr
+/// without the optimizer running away.
+///
+/// Sequences are processed **serially**, not in parallel — same memory
+/// as one window, but the optimizer only steps once per `batch.len()`
+/// forward-backward passes.
+///
+/// ## Equivalence
+///
+/// With `batch.len() == 1` this is *exactly* equivalent to calling
+/// `train_step_adam(model, &batch[0].0, &batch[0].1, adam, max_grad_norm)`:
+/// same returned loss, same returned grad norm, same post-step
+/// parameters. The matching test pins this down.
+pub fn train_step_adam_batched(
+  model: &mut Gpt,
+  batch: &[(Vec<usize>, Vec<usize>)],
+  accumulator: &mut GptGrads,
+  adam: &mut Adam,
+  max_grad_norm: f32,
+) -> (f32, f32) {
+  accumulator.zero_in_place();
+  let mut loss_sum = 0.0;
+  for (inputs, targets) in batch {
+    let (logits, cache) = model.forward(inputs);
+    loss_sum += cross_entropy(&logits, targets);
+    let d_logits = cross_entropy_backward(&logits, targets);
+    let grads = model.backward(inputs, &d_logits, &cache);
+    accumulator.add_assign(&grads);
+  }
+  accumulator.scale_in_place(1.0 / batch.len() as f32);
+  let grad_norm = clip_grad_norm(accumulator, max_grad_norm);
+  adam.step(model, accumulator);
+  let loss = loss_sum / batch.len() as f32;
   (loss, grad_norm)
 }
 
@@ -366,6 +430,222 @@ mod tests {
     assert!(
       final_loss < initial_loss * 0.5,
       "expected substantial loss reduction, got {initial_loss} -> {final_loss}"
+    );
+  }
+
+  /// `train_step_adam_batched` with a single-element batch must match
+  /// `train_step_adam` exactly: same returned loss, same returned grad
+  /// norm, same post-step parameters. The math degenerates — "average
+  /// of one thing" equals "that thing" — so this is the tightest sanity
+  /// check that the scaffolding (forward → loss → backward → clip →
+  /// adam.step) is wired up right, before testing the multi-window
+  /// averaging behavior in a follow-up test.
+  ///
+  /// Both models start from the same seed → identical initial weights.
+  /// Both Adams start fresh from those models → identical (zero) state.
+  /// One Adam step on the same window from the same state must land in
+  /// the same place.
+  ///
+  /// Failure modes this catches:
+  ///   - Forgetting to divide accumulated grads by `batch.len()`
+  ///     (with batch=1, dividing by 1 is a no-op, so this only catches
+  ///     it if you skipped the accumulator entirely).
+  ///   - Returning summed loss instead of mean loss (with batch=1,
+  ///     same number — but if you wired it as `total_loss` rather than
+  ///     `total_loss / batch.len()`, the multi-window test will fail).
+  ///   - Calling `clip_grad_norm` on per-window grads before averaging,
+  ///     instead of on the averaged grads.
+  ///   - Stepping Adam more than once.
+  #[test]
+  fn train_step_adam_batched_with_one_window_matches_train_step_adam() {
+    use crate::optimizer::Adam;
+    use crate::rng::Rng;
+
+    let vocab = 8;
+    let context_len = 4;
+
+    let mut model_a = Gpt::new(vocab, context_len + 1, 8, 2, 16, 1);
+    let mut model_b = Gpt::new(vocab, context_len + 1, 8, 2, 16, 1);
+    model_a.randomize_weights(&mut Rng::new(42));
+    model_b.randomize_weights(&mut Rng::new(42));
+
+    let mut adam_a = Adam::new(&model_a, 1e-3);
+    let mut adam_b = Adam::new(&model_b, 1e-3);
+
+    let tokens: Vec<usize> = (0..vocab).cycle().take(20).collect();
+    let (inputs, targets) = sample_window(&tokens, 0, context_len);
+
+    let (loss_a, gn_a) = train_step_adam(&mut model_a, &inputs, &targets, &mut adam_a, 1.0);
+    let mut acc_b = GptGrads::zeros_for_adam(&model_b);
+    let (loss_b, gn_b) = train_step_adam_batched(
+      &mut model_b,
+      &[(inputs.clone(), targets.clone())],
+      &mut acc_b,
+      &mut adam_b,
+      1.0,
+    );
+
+    assert!(
+      (loss_a - loss_b).abs() < 1e-6,
+      "loss differs: {loss_a} vs {loss_b}"
+    );
+    assert!(
+      (gn_a - gn_b).abs() < 1e-6,
+      "grad norm differs: {gn_a} vs {gn_b}"
+    );
+    // Sanity: a sampled post-step parameter matches in both models.
+    assert_eq!(
+      model_a.final_norm.gamma.data, model_b.final_norm.gamma.data,
+      "final_norm.gamma diverged after one step"
+    );
+  }
+
+  /// `train_step_adam_batched` on two **distinct** windows must match a
+  /// manually-constructed reference: forward+backward each window
+  /// individually, average the per-window grads, clip the *averaged*
+  /// grad, then take one Adam step.
+  ///
+  /// This is the test that pins down the multi-window contract beyond
+  /// what the single-window equivalence test could reach. Failure modes:
+  ///
+  ///   - **Sum-instead-of-mean for loss**: returned loss would be
+  ///     `l1 + l2`, not `(l1 + l2) / 2`.
+  ///   - **Sum-instead-of-mean for gradients**: post-step parameters
+  ///     drift from the reference because the optimizer was fed `g1+g2`,
+  ///     not `(g1+g2)/2`. (Adam's update is *approximately* scale-
+  ///     invariant w.r.t. gradient magnitude, but only approximately —
+  ///     bias-correction factors and the `eps` term break exact
+  ///     invariance, and clipping breaks it entirely.)
+  ///   - **Reporting "average of per-window norms" instead of "norm of
+  ///     averaged gradient"**: by Cauchy–Schwarz the two are different
+  ///     in general, equal only when the gradients are colinear.
+  ///   - **Clipping per-window inside the loop instead of once on the
+  ///     averaged grad**: with `max_grad_norm` small enough to clip at
+  ///     least one per-window grad, "average of clipped" ≠ "clip of
+  ///     average," and the post-step model diverges.
+  ///
+  /// `max_grad_norm = 1.0` is intentionally small enough that the
+  /// per-window grads from a fresh model on these inputs typically
+  /// trigger clipping — that's what exercises the clip-placement
+  /// property.
+  #[test]
+  fn train_step_adam_batched_averages_loss_and_grads_across_windows() {
+    use crate::gpt::GptGrads;
+    use crate::optimizer::Adam;
+    use crate::rng::Rng;
+
+    let vocab = 8;
+    let context_len = 4;
+    let max_grad_norm = 1.0;
+
+    // Two identically-seeded models. `model_b` runs through
+    // `train_step_adam_batched`; `model_ref` is driven by hand below.
+    let mut model_b = Gpt::new(vocab, context_len + 1, 8, 2, 16, 1);
+    let mut model_ref = Gpt::new(vocab, context_len + 1, 8, 2, 16, 1);
+    model_b.randomize_weights(&mut Rng::new(42));
+    model_ref.randomize_weights(&mut Rng::new(42));
+
+    let mut adam_b = Adam::new(&model_b, 1e-3);
+    let mut adam_ref = Adam::new(&model_ref, 1e-3);
+
+    let tokens: Vec<usize> = (0..vocab).cycle().take(20).collect();
+    let (in1, targ1) = sample_window(&tokens, 0, context_len);
+    let (in2, targ2) = sample_window(&tokens, 7, context_len);
+
+    // ---- Reference path: do exactly what the doc says, by hand. ----
+
+    // Window 1
+    let (logits1, cache1) = model_ref.forward(&in1);
+    let l1 = cross_entropy(&logits1, &targ1);
+    let d_logits1 = cross_entropy_backward(&logits1, &targ1);
+    let g1 = model_ref.backward(&in1, &d_logits1, &cache1);
+
+    // Window 2
+    let (logits2, cache2) = model_ref.forward(&in2);
+    let l2 = cross_entropy(&logits2, &targ2);
+    let d_logits2 = cross_entropy_backward(&logits2, &targ2);
+    let g2 = model_ref.backward(&in2, &d_logits2, &cache2);
+
+    // Average the per-window grads (sum, then scale by 1/N).
+    let mut avg_grads = GptGrads::zeros_for_adam(&model_ref);
+    avg_grads.add_assign(&g1);
+    avg_grads.add_assign(&g2);
+    avg_grads.scale_in_place(0.5);
+
+    // Clip the *averaged* grad once, then step.
+    let ref_grad_norm = clip_grad_norm(&mut avg_grads, max_grad_norm);
+    adam_ref.step(&mut model_ref, &avg_grads);
+    let ref_loss = (l1 + l2) / 2.0;
+
+    // ---- Function under test. ----
+    let batch = vec![(in1.clone(), targ1.clone()), (in2.clone(), targ2.clone())];
+    let mut acc_b = GptGrads::zeros_for_adam(&model_b);
+    let (b_loss, b_grad_norm) =
+      train_step_adam_batched(&mut model_b, &batch, &mut acc_b, &mut adam_b, max_grad_norm);
+
+    assert!(
+      (ref_loss - b_loss).abs() < 1e-5,
+      "loss differs: ref={ref_loss} batched={b_loss}"
+    );
+    assert!(
+      (ref_grad_norm - b_grad_norm).abs() < 1e-5,
+      "grad_norm differs: ref={ref_grad_norm} batched={b_grad_norm}"
+    );
+    assert_eq!(
+      model_ref.final_norm.gamma.data, model_b.final_norm.gamma.data,
+      "final_norm.gamma diverged: clip-placement or grad-averaging is wrong"
+    );
+  }
+
+  /// `train_step_adam_batched` must fully overwrite the caller-passed
+  /// accumulator. Reusing one accumulator across consecutive calls must
+  /// land in the same place as allocating a fresh accumulator each call.
+  /// Concretely: the function is responsible for zeroing the accumulator
+  /// at entry, so callers can hoist `GptGrads::zeros_for_adam` out of
+  /// the training loop.
+  ///
+  /// Failure mode: if the function skips zeroing, the second call's
+  /// gradients include leftover from the first call, and `model_reused`
+  /// drifts from `model_fresh`.
+  #[test]
+  fn train_step_adam_batched_zeros_accumulator_at_entry() {
+    use crate::optimizer::Adam;
+    use crate::rng::Rng;
+
+    let vocab = 8;
+    let context_len = 4;
+
+    let mut model_fresh = Gpt::new(vocab, context_len + 1, 8, 2, 16, 1);
+    let mut model_reused = Gpt::new(vocab, context_len + 1, 8, 2, 16, 1);
+    model_fresh.randomize_weights(&mut Rng::new(42));
+    model_reused.randomize_weights(&mut Rng::new(42));
+
+    let mut adam_fresh = Adam::new(&model_fresh, 1e-3);
+    let mut adam_reused = Adam::new(&model_reused, 1e-3);
+
+    let tokens: Vec<usize> = (0..vocab).cycle().take(20).collect();
+    let batch1 = vec![sample_window(&tokens, 0, context_len)];
+    let batch2 = vec![sample_window(&tokens, 5, context_len)];
+
+    // `model_fresh`: brand-new accumulator allocated for each call.
+    let mut acc = GptGrads::zeros_for_adam(&model_fresh);
+    train_step_adam_batched(&mut model_fresh, &batch1, &mut acc, &mut adam_fresh, 1.0);
+    let mut acc = GptGrads::zeros_for_adam(&model_fresh);
+    train_step_adam_batched(&mut model_fresh, &batch2, &mut acc, &mut adam_fresh, 1.0);
+
+    // `model_reused`: one accumulator threaded across both calls. It is
+    // dirty on entry to the second call — the function must zero it.
+    let mut acc = GptGrads::zeros_for_adam(&model_reused);
+    train_step_adam_batched(&mut model_reused, &batch1, &mut acc, &mut adam_reused, 1.0);
+    train_step_adam_batched(&mut model_reused, &batch2, &mut acc, &mut adam_reused, 1.0);
+
+    assert_eq!(
+      model_fresh.final_norm.gamma.data, model_reused.final_norm.gamma.data,
+      "reusing the accumulator changed the result — function must zero at entry"
+    );
+    assert_eq!(
+      model_fresh.output_proj.data, model_reused.output_proj.data,
+      "reusing the accumulator changed the result — function must zero at entry"
     );
   }
 

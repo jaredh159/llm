@@ -25,6 +25,20 @@ pub struct GptCache {
   pub final_norm_cache: LayerNormCache,
 }
 
+impl GptCache {
+  /// Mean attention entropy (in nats) per block, in layer order.
+  /// `Vec[i]` is block i's mean entropy averaged across heads and query
+  /// positions for the forward pass that produced this cache. Eval-time
+  /// callers should average across the eval batch themselves.
+  pub fn attn_mean_entropy_per_layer(&self) -> Vec<f32> {
+    self
+      .block_caches
+      .iter()
+      .map(|c| c.attn_mean_entropy())
+      .collect()
+  }
+}
+
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Gpt {
   // token embeddings, positional embeddings,
@@ -288,6 +302,85 @@ impl GptGrads {
           d_ff_b2: Tensor::zeros(block.ff.b2.shape.clone()),
         })
         .collect(),
+    }
+  }
+
+  pub fn add_assign(&mut self, other: &GptGrads) {
+    self.d_output_proj.add_assign(&other.d_output_proj);
+    self
+      .d_final_norm_gamma
+      .add_assign(&other.d_final_norm_gamma);
+    self.d_final_norm_beta.add_assign(&other.d_final_norm_beta);
+    self
+      .d_token_emb_weight
+      .add_assign(&other.d_token_emb_weight);
+    self.d_pos_emb_weight.add_assign(&other.d_pos_emb_weight);
+    for (i, block) in self.block_grads.iter_mut().enumerate() {
+      let o_block = &other.block_grads[i];
+      block.d_norm1_gamma.add_assign(&o_block.d_norm1_gamma);
+      block.d_norm1_beta.add_assign(&o_block.d_norm1_beta);
+      block.d_w_q.add_assign(&o_block.d_w_q);
+      block.d_w_k.add_assign(&o_block.d_w_k);
+      block.d_w_v.add_assign(&o_block.d_w_v);
+      block.d_w_o.add_assign(&o_block.d_w_o);
+      block.d_norm2_gamma.add_assign(&o_block.d_norm2_gamma);
+      block.d_norm2_beta.add_assign(&o_block.d_norm2_beta);
+      block.d_ff_w1.add_assign(&o_block.d_ff_w1);
+      block.d_ff_b1.add_assign(&o_block.d_ff_b1);
+      block.d_ff_w2.add_assign(&o_block.d_ff_w2);
+      block.d_ff_b2.add_assign(&o_block.d_ff_b2);
+    }
+  }
+
+  pub fn scale_in_place(&mut self, scalar: f32) {
+    self.d_output_proj.scale_in_place(scalar);
+    self.d_final_norm_gamma.scale_in_place(scalar);
+    self.d_final_norm_beta.scale_in_place(scalar);
+    self.d_token_emb_weight.scale_in_place(scalar);
+    self.d_pos_emb_weight.scale_in_place(scalar);
+    for block in self.block_grads.iter_mut() {
+      block.d_norm1_gamma.scale_in_place(scalar);
+      block.d_norm1_beta.scale_in_place(scalar);
+      block.d_w_q.scale_in_place(scalar);
+      block.d_w_k.scale_in_place(scalar);
+      block.d_w_v.scale_in_place(scalar);
+      block.d_w_o.scale_in_place(scalar);
+      block.d_norm2_gamma.scale_in_place(scalar);
+      block.d_norm2_beta.scale_in_place(scalar);
+      block.d_ff_w1.scale_in_place(scalar);
+      block.d_ff_b1.scale_in_place(scalar);
+      block.d_ff_w2.scale_in_place(scalar);
+      block.d_ff_b2.scale_in_place(scalar);
+    }
+  }
+
+  /// Reset every parameter-gradient field to zero in place, reusing the
+  /// existing buffers. Lets a caller hoist `GptGrads::zeros_for_adam`
+  /// out of a training loop and reuse one accumulator across steps.
+  ///
+  /// `block_grads[i].d_input` is *not* zeroed — it's allocated as
+  /// `Tensor::zeros(vec![1])` in `zeros_for_adam` and isn't read by
+  /// Adam or by gradient accumulation. Keeping it untouched matches
+  /// how `zeros_for_adam` leaves it.
+  pub fn zero_in_place(&mut self) {
+    self.d_output_proj.zero_in_place();
+    self.d_final_norm_gamma.zero_in_place();
+    self.d_final_norm_beta.zero_in_place();
+    self.d_token_emb_weight.zero_in_place();
+    self.d_pos_emb_weight.zero_in_place();
+    for block in self.block_grads.iter_mut() {
+      block.d_norm1_gamma.zero_in_place();
+      block.d_norm1_beta.zero_in_place();
+      block.d_w_q.zero_in_place();
+      block.d_w_k.zero_in_place();
+      block.d_w_v.zero_in_place();
+      block.d_w_o.zero_in_place();
+      block.d_norm2_gamma.zero_in_place();
+      block.d_norm2_beta.zero_in_place();
+      block.d_ff_w1.zero_in_place();
+      block.d_ff_b1.zero_in_place();
+      block.d_ff_w2.zero_in_place();
+      block.d_ff_b2.zero_in_place();
     }
   }
 }

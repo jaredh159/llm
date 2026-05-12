@@ -14,6 +14,36 @@ pub struct AttentionCache {
   weights: Tensor,
 }
 
+impl AttentionCache {
+  /// Mean Shannon entropy (in nats) across query rows of this head's
+  /// post-softmax attention weights.
+  ///
+  /// `weights` is `[seq_len, seq_len]`. Each row is the distribution
+  /// over keys for one query position. Causal masking forces upper-
+  /// triangle entries to zero post-softmax, and `0 * log(0)` is taken
+  /// as 0 (the standard convention from the limit `lim_{x→0+} x ln x = 0`).
+  ///
+  /// Low entropy = sharp attention (a few keys dominate). High entropy
+  /// = diffuse attention (uniform-ish over allowed positions). Tracking
+  /// this over training surfaces "attention-circuit emergence": layers
+  /// typically start near uniform and sharpen as features form.
+  pub fn mean_entropy(&self) -> f32 {
+    let seq_len = self.weights.shape[0];
+    let mut total = 0.0f32;
+    for row in 0..seq_len {
+      let start = row * seq_len;
+      let mut h = 0.0f32;
+      for &p in &self.weights.data[start..start + seq_len] {
+        if p > 0.0 {
+          h -= p * p.ln();
+        }
+      }
+      total += h;
+    }
+    total / seq_len as f32
+  }
+}
+
 /// Activations stashed by `MultiHeadAttention::forward` for `backward`.
 ///
 /// MHA's backward currently recomputes everything its forward does:
@@ -34,6 +64,20 @@ pub struct MultiHeadAttentionCache {
   v: Tensor,
   head_caches: Vec<AttentionCache>,
   out_concat: Tensor,
+}
+
+impl MultiHeadAttentionCache {
+  /// Mean entropy (in nats) over heads of this MHA layer. Each head's
+  /// own row-mean is averaged; equal weight per head.
+  pub fn mean_entropy(&self) -> f32 {
+    let n = self.head_caches.len() as f32;
+    self
+      .head_caches
+      .iter()
+      .map(|c| c.mean_entropy())
+      .sum::<f32>()
+      / n
+  }
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
