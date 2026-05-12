@@ -40,16 +40,61 @@ impl Tokenizer {
       .map(|(pair, _)| (*pair.0, *pair.1))
   }
 
-  fn encode_chunk(&self, bytes: &[u8]) -> Vec<usize> {
-    let mut encoded = vec![];
-    for byte in bytes {
-      encoded.push(*byte as usize);
-    }
-    for (i, pair) in self.merges.iter().enumerate() {
-      // vocab consists of first all chars, then merges are
-      // on top of that, so we can index into the merges after chars
-      let new_id = u8::MAX as usize + i + 1;
-      encoded = Tokenizer::merge(&encoded, *pair, new_id);
+  /// Build the `(pair → rank)` lookup used by `encode_chunk`. Rank is
+  /// the position of the merge in `self.merges`, so lower rank = the
+  /// merge was learned earlier and should fire first.
+  ///
+  /// Built once per `encode` call and reused across every pretokenized
+  /// chunk in that call — the construction cost (one pass over
+  /// `self.merges`) amortizes across thousands of chunks.
+  fn build_pair_to_rank(&self) -> HashMap<(usize, usize), usize> {
+    self
+      .merges
+      .iter()
+      .enumerate()
+      .map(|(i, &pair)| (pair, i))
+      .collect()
+  }
+
+  /// Apply the learned merges to one pretokenized chunk.
+  ///
+  /// Old algorithm walked the full `self.merges` list (8k+ items) and
+  /// did one O(chunk_len) pass per merge, even though the typical chunk
+  /// has ~5 bytes and only a handful of merges ever fire on it.
+  ///
+  /// The fast algorithm (the standard BPE encoder): repeatedly find the
+  /// lowest-rank pair currently in the sequence and apply that single
+  /// merge, until no pair in the sequence is in the merge table. Same
+  /// final output as the rank-ordered global passes — for any pair, the
+  /// merge that "wins" is the one with the lowest rank, which is what
+  /// the global-pass algorithm would have applied first too.
+  ///
+  /// For a chunk of length n, this runs ~n iterations (each merge drops
+  /// length by 1), each scanning ~n pairs — O(n²) per chunk. With n≈5
+  /// after pretokenization, that's 25 ops vs the old 8k. Cumulative
+  /// speedup at scale is dramatic.
+  fn encode_chunk(
+    &self,
+    bytes: &[u8],
+    pair_to_rank: &HashMap<(usize, usize), usize>,
+  ) -> Vec<usize> {
+    let mut encoded: Vec<usize> = bytes.iter().map(|&b| b as usize).collect();
+    while encoded.len() >= 2 {
+      // Find the lowest-rank pair currently present.
+      let mut best_rank = usize::MAX;
+      let mut best_pos = None;
+      for i in 0..encoded.len() - 1 {
+        if let Some(&rank) = pair_to_rank.get(&(encoded[i], encoded[i + 1])) {
+          if rank < best_rank {
+            best_rank = rank;
+            best_pos = Some(i);
+          }
+        }
+      }
+      let Some(pos) = best_pos else { break };
+      let new_id = u8::MAX as usize + 1 + best_rank;
+      encoded[pos] = new_id;
+      encoded.remove(pos + 1);
     }
     encoded
   }
@@ -71,36 +116,55 @@ impl Tokenizer {
     if self.special_tokens.len() > 0 {
       panic!("Must train without special tokens");
     }
-    let chunks = Tokenizer::pretokenize(text);
-    let mut encoded = vec![];
-    for chunk in &chunks {
-      encoded.push(self.encode_chunk(chunk.as_bytes()));
+    // The original starting tokens are the input bytes themselves —
+    // encode_chunk's first pass before any merges fire is just byte
+    // conversion, so do that directly here and skip the merge loop.
+    let mut encoded: Vec<Vec<usize>> = Tokenizer::pretokenize(text)
+      .iter()
+      .map(|chunk| chunk.as_bytes().iter().map(|&b| b as usize).collect())
+      .collect();
+
+    // Initial pair counts across all chunks. From here on out, we
+    // maintain `pair_counts` incrementally instead of rescanning every
+    // chunk on every iteration — the standard fast-BPE training trick.
+    // After each merge we only adjust pairs adjacent to the merge sites.
+    let mut pair_counts: HashMap<(usize, usize), usize> = HashMap::new();
+    for chunk in &encoded {
+      for w in chunk.windows(2) {
+        *pair_counts.entry((w[0], w[1])).or_insert(0) += 1;
+      }
     }
 
     for _ in 0..num_merges {
-      // count pairs across all of them, pick global winner
-      if let Some(pair) = Tokenizer::most_frequent_pair(&encoded) {
-        self.merges.push(pair);
-        let a = &self.vocab[pair.0];
-        let b = &self.vocab[pair.1];
-        let mut merged = Vec::with_capacity(a.len() + b.len());
-        merged.extend_from_slice(&a);
-        merged.extend_from_slice(&b);
-        let new_id = self.vocab.len();
-        self.vocab.push(merged.clone());
-        self.index.insert(merged, new_id);
-        // merge within all chunks
-        for chunk_ids in encoded.iter_mut() {
-          *chunk_ids = Tokenizer::merge(chunk_ids, pair, new_id);
-        }
+      // Linear scan over the live pair table — cheaper than a heap at
+      // these sizes, since the table stays much smaller than the corpus.
+      let max = pair_counts
+        .iter()
+        .max_by_key(|&(_, &c)| c)
+        .map(|(&p, _)| p);
+      let Some(pair) = max else { break };
+
+      self.merges.push(pair);
+      let a = &self.vocab[pair.0];
+      let b = &self.vocab[pair.1];
+      let mut merged = Vec::with_capacity(a.len() + b.len());
+      merged.extend_from_slice(a);
+      merged.extend_from_slice(b);
+      let new_id = self.vocab.len();
+      self.vocab.push(merged.clone());
+      self.index.insert(merged, new_id);
+
+      for chunk in encoded.iter_mut() {
+        apply_merge_in_place(chunk, pair, new_id, &mut pair_counts);
       }
     }
   }
 
   pub fn encode(&self, text: &str) -> Vec<usize> {
+    let pair_to_rank = self.build_pair_to_rank();
     let mut encoded = vec![];
     for chunk in Tokenizer::pretokenize(text) {
-      let mut chunk_encoded = self.encode_chunk(chunk.as_bytes());
+      let mut chunk_encoded = self.encode_chunk(chunk.as_bytes(), &pair_to_rank);
       encoded.append(&mut chunk_encoded);
     }
     encoded
@@ -163,6 +227,66 @@ impl Tokenizer {
       }
     }
     String::from_utf8_lossy(&decoded).to_string()
+  }
+}
+
+/// Apply one BPE merge to a chunk in place (no Vec reallocation per
+/// merge — the previous algorithm rebuilt the chunk on every merge,
+/// per chunk, per iteration). At the same time, keep `counts`
+/// consistent: every merge site changes *up to* four pair frequencies
+/// (the merged pair itself, plus the pairs to its immediate left and
+/// right), and tracking those incrementally is what makes the trainer
+/// avoid the full-corpus rescan on every iteration.
+///
+/// The bookkeeping uses two-pointer compaction: `read` walks the
+/// original sequence; `write` is where we're putting kept tokens.
+/// "Left neighbor" of a merge site is `chunk[write - 1]` (the value
+/// already written, which may itself be a `new_id` from earlier in
+/// this same call). "Right neighbor" is `chunk[read + 2]` (the
+/// untouched original value two ahead — the algorithm reads forward
+/// only, so it's still valid).
+fn apply_merge_in_place(
+  chunk: &mut Vec<usize>,
+  pair: (usize, usize),
+  new_id: usize,
+  counts: &mut HashMap<(usize, usize), usize>,
+) {
+  if chunk.len() < 2 {
+    return;
+  }
+  let mut write = 0usize;
+  let mut read = 0usize;
+  while read < chunk.len() {
+    if read + 1 < chunk.len() && chunk[read] == pair.0 && chunk[read + 1] == pair.1 {
+      decrement_or_remove(counts, pair);
+      if write > 0 {
+        let prev = chunk[write - 1];
+        decrement_or_remove(counts, (prev, pair.0));
+        *counts.entry((prev, new_id)).or_insert(0) += 1;
+      }
+      if read + 2 < chunk.len() {
+        let next = chunk[read + 2];
+        decrement_or_remove(counts, (pair.1, next));
+        *counts.entry((new_id, next)).or_insert(0) += 1;
+      }
+      chunk[write] = new_id;
+      write += 1;
+      read += 2;
+    } else {
+      chunk[write] = chunk[read];
+      write += 1;
+      read += 1;
+    }
+  }
+  chunk.truncate(write);
+}
+
+fn decrement_or_remove(counts: &mut HashMap<(usize, usize), usize>, pair: (usize, usize)) {
+  if let Some(c) = counts.get_mut(&pair) {
+    *c -= 1;
+    if *c == 0 {
+      counts.remove(&pair);
+    }
   }
 }
 
@@ -400,7 +524,8 @@ mod tests {
   #[test]
   fn encodes_text_as_token_ids() {
     let tokenizer = Tokenizer::new();
-    let ids = tokenizer.encode_chunk(b"abba");
+    let pair_to_rank = tokenizer.build_pair_to_rank();
+    let ids = tokenizer.encode_chunk(b"abba", &pair_to_rank);
     assert_eq!(ids[0], ids[3]); // both b'a'
     assert_eq!(ids[1], ids[2]); // both b'b'
     assert_ne!(ids[0], ids[1]); // b'a' != b'b'

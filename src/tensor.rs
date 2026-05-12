@@ -231,6 +231,27 @@ impl Tensor {
     self.elem_wise_op(other, |(a, b)| a + b)
   }
 
+  pub fn add_assign(&mut self, other: &Tensor) {
+    self.in_place_elem_wise_op(other, |(a, b)| a + b)
+  }
+
+  pub fn scale_in_place(&mut self, scalar: f32) {
+    for i in 0..self.data.len() {
+      self.data[i] = self.data[i] * scalar;
+    }
+  }
+
+  pub fn zero_in_place(&mut self) {
+    self.data.fill(0.0);
+  }
+
+  fn in_place_elem_wise_op(&mut self, other: &Tensor, f: impl Fn((&f32, &f32)) -> f32) {
+    assert!(self.shape() == other.shape());
+    for i in 0..self.data.len() {
+      self.data[i] = f((&self.data[i], &other.data[i]));
+    }
+  }
+
   /// Apply softmax to each row of a 2D tensor.
   /// Each row becomes a probability distribution (all positive, sums to 1).
   pub fn softmax(&self) -> Tensor {
