@@ -60,207 +60,23 @@ impl Adam {
 
   /// One in-place Adam step across every parameter in the model.
   ///
-  /// Increments `t`, then for each (param, grad, m_buf, v_buf) tuple
-  /// delegates to `adam_step`. The set of parameters to walk is fixed
-  /// and mirrors `GptGrads` exactly — token_emb, pos_emb, every block's
-  /// (norm1, norm2, w_q, w_k, w_v, w_o, ff_w1, ff_b1, ff_w2, ff_b2),
-  /// output_proj, final_norm. If a parameter gets skipped here, it
-  /// stops training — that's the failure mode the test below catches.
+  /// Increments `t`, then 4-way zips `model.iter_params_mut()` with the
+  /// matching gradient (`grads.iter()`) and the corresponding `m`/`v`
+  /// moment buffers (`self.m.iter_mut()`, `self.v.iter_mut()`) and
+  /// delegates each tuple to `adam_step`. The four iterators are pinned
+  /// to identical order by the invariant test in `gpt.rs` — if any
+  /// parameter gets skipped (e.g. forgetting to add it to one of the
+  /// `iter*` methods), that test fails before this loop is ever called.
   pub fn step(&mut self, model: &mut Gpt, grads: &GptGrads) {
     self.t += 1;
-    adam_step(
-      &mut model.token_emb.weight,
-      &grads.d_token_emb_weight,
-      &mut self.m.d_token_emb_weight,
-      &mut self.v.d_token_emb_weight,
-      self.t,
-      self.lr,
-      self.beta1,
-      self.beta2,
-      self.eps,
-    );
-    adam_step(
-      &mut model.pos_emb.weight,
-      &grads.d_pos_emb_weight,
-      &mut self.m.d_pos_emb_weight,
-      &mut self.v.d_pos_emb_weight,
-      self.t,
-      self.lr,
-      self.beta1,
-      self.beta2,
-      self.eps,
-    );
-    adam_step(
-      &mut model.output_proj,
-      &grads.d_output_proj,
-      &mut self.m.d_output_proj,
-      &mut self.v.d_output_proj,
-      self.t,
-      self.lr,
-      self.beta1,
-      self.beta2,
-      self.eps,
-    );
-    adam_step(
-      &mut model.final_norm.gamma,
-      &grads.d_final_norm_gamma,
-      &mut self.m.d_final_norm_gamma,
-      &mut self.v.d_final_norm_gamma,
-      self.t,
-      self.lr,
-      self.beta1,
-      self.beta2,
-      self.eps,
-    );
-    adam_step(
-      &mut model.final_norm.beta,
-      &grads.d_final_norm_beta,
-      &mut self.m.d_final_norm_beta,
-      &mut self.v.d_final_norm_beta,
-      self.t,
-      self.lr,
-      self.beta1,
-      self.beta2,
-      self.eps,
-    );
-    for (((block, grad), m), v) in model
-      .blocks
-      .iter_mut()
-      .zip(&grads.block_grads)
-      .zip(self.m.block_grads.iter_mut())
-      .zip(self.v.block_grads.iter_mut())
+    for (((p, g), m), v) in model
+      .iter_params_mut()
+      .zip(grads.iter())
+      .zip(self.m.iter_mut())
+      .zip(self.v.iter_mut())
     {
       adam_step(
-        &mut block.norm1.gamma,
-        &grad.d_norm1_gamma,
-        &mut m.d_norm1_gamma,
-        &mut v.d_norm1_gamma,
-        self.t,
-        self.lr,
-        self.beta1,
-        self.beta2,
-        self.eps,
-      );
-      adam_step(
-        &mut block.norm1.beta,
-        &grad.d_norm1_beta,
-        &mut m.d_norm1_beta,
-        &mut v.d_norm1_beta,
-        self.t,
-        self.lr,
-        self.beta1,
-        self.beta2,
-        self.eps,
-      );
-      adam_step(
-        &mut block.norm2.gamma,
-        &grad.d_norm2_gamma,
-        &mut m.d_norm2_gamma,
-        &mut v.d_norm2_gamma,
-        self.t,
-        self.lr,
-        self.beta1,
-        self.beta2,
-        self.eps,
-      );
-      adam_step(
-        &mut block.norm2.beta,
-        &grad.d_norm2_beta,
-        &mut m.d_norm2_beta,
-        &mut v.d_norm2_beta,
-        self.t,
-        self.lr,
-        self.beta1,
-        self.beta2,
-        self.eps,
-      );
-      adam_step(
-        &mut block.self_attn.w_q,
-        &grad.d_w_q,
-        &mut m.d_w_q,
-        &mut v.d_w_q,
-        self.t,
-        self.lr,
-        self.beta1,
-        self.beta2,
-        self.eps,
-      );
-      adam_step(
-        &mut block.self_attn.w_k,
-        &grad.d_w_k,
-        &mut m.d_w_k,
-        &mut v.d_w_k,
-        self.t,
-        self.lr,
-        self.beta1,
-        self.beta2,
-        self.eps,
-      );
-      adam_step(
-        &mut block.self_attn.w_v,
-        &grad.d_w_v,
-        &mut m.d_w_v,
-        &mut v.d_w_v,
-        self.t,
-        self.lr,
-        self.beta1,
-        self.beta2,
-        self.eps,
-      );
-      adam_step(
-        &mut block.self_attn.w_o,
-        &grad.d_w_o,
-        &mut m.d_w_o,
-        &mut v.d_w_o,
-        self.t,
-        self.lr,
-        self.beta1,
-        self.beta2,
-        self.eps,
-      );
-      adam_step(
-        &mut block.ff.w1,
-        &grad.d_ff_w1,
-        &mut m.d_ff_w1,
-        &mut v.d_ff_w1,
-        self.t,
-        self.lr,
-        self.beta1,
-        self.beta2,
-        self.eps,
-      );
-      adam_step(
-        &mut block.ff.b1,
-        &grad.d_ff_b1,
-        &mut m.d_ff_b1,
-        &mut v.d_ff_b1,
-        self.t,
-        self.lr,
-        self.beta1,
-        self.beta2,
-        self.eps,
-      );
-      adam_step(
-        &mut block.ff.w2,
-        &grad.d_ff_w2,
-        &mut m.d_ff_w2,
-        &mut v.d_ff_w2,
-        self.t,
-        self.lr,
-        self.beta1,
-        self.beta2,
-        self.eps,
-      );
-      adam_step(
-        &mut block.ff.b2,
-        &grad.d_ff_b2,
-        &mut m.d_ff_b2,
-        &mut v.d_ff_b2,
-        self.t,
-        self.lr,
-        self.beta1,
-        self.beta2,
-        self.eps,
+        p, g, m, v, self.t, self.lr, self.beta1, self.beta2, self.eps,
       );
     }
   }
@@ -375,95 +191,17 @@ pub fn adam_step(
 /// gradient" diverge and clipping silently lets that parameter spike
 /// past the threshold.
 pub fn clip_grad_norm(grads: &mut GptGrads, max_norm: f32) -> f32 {
-  let mut acc = 0.0;
-  grads
-    .d_token_emb_weight
-    .data
+  let acc: f32 = grads
     .iter()
-    .for_each(|v| acc += v * v);
-  grads
-    .d_pos_emb_weight
-    .data
-    .iter()
-    .for_each(|v| acc += v * v);
-  grads
-    .d_final_norm_gamma
-    .data
-    .iter()
-    .for_each(|v| acc += v * v);
-  grads
-    .d_final_norm_beta
-    .data
-    .iter()
-    .for_each(|v| acc += v * v);
-  grads.d_output_proj.data.iter().for_each(|v| acc += v * v);
-  grads.block_grads.iter().for_each(|block| {
-    block.d_norm1_gamma.data.iter().for_each(|v| acc += v * v);
-    block.d_norm1_beta.data.iter().for_each(|v| acc += v * v);
-    block.d_w_q.data.iter().for_each(|v| acc += v * v);
-    block.d_w_k.data.iter().for_each(|v| acc += v * v);
-    block.d_w_v.data.iter().for_each(|v| acc += v * v);
-    block.d_w_o.data.iter().for_each(|v| acc += v * v);
-    block.d_norm2_gamma.data.iter().for_each(|v| acc += v * v);
-    block.d_norm2_beta.data.iter().for_each(|v| acc += v * v);
-    block.d_ff_w1.data.iter().for_each(|v| acc += v * v);
-    block.d_ff_w2.data.iter().for_each(|v| acc += v * v);
-    block.d_ff_b1.data.iter().for_each(|v| acc += v * v);
-    block.d_ff_b2.data.iter().for_each(|v| acc += v * v);
-  });
-
+    .flat_map(|t| t.data.iter().map(|v| v * v))
+    .sum();
   let total_norm = acc.sqrt();
   if total_norm > max_norm {
     let scale = max_norm / total_norm;
-    grads
-      .d_token_emb_weight
-      .data
-      .iter_mut()
-      .for_each(|v| *v *= scale);
-    grads
-      .d_pos_emb_weight
-      .data
-      .iter_mut()
-      .for_each(|v| *v *= scale);
-    grads
-      .d_final_norm_gamma
-      .data
-      .iter_mut()
-      .for_each(|v| *v *= scale);
-    grads
-      .d_final_norm_beta
-      .data
-      .iter_mut()
-      .for_each(|v| *v *= scale);
-    grads
-      .d_output_proj
-      .data
-      .iter_mut()
-      .for_each(|v| *v *= scale);
-    grads.block_grads.iter_mut().for_each(|block| {
-      block
-        .d_norm1_gamma
-        .data
-        .iter_mut()
-        .for_each(|v| *v *= scale);
-      block.d_norm1_beta.data.iter_mut().for_each(|v| *v *= scale);
-      block.d_w_q.data.iter_mut().for_each(|v| *v *= scale);
-      block.d_w_k.data.iter_mut().for_each(|v| *v *= scale);
-      block.d_w_v.data.iter_mut().for_each(|v| *v *= scale);
-      block.d_w_o.data.iter_mut().for_each(|v| *v *= scale);
-      block
-        .d_norm2_gamma
-        .data
-        .iter_mut()
-        .for_each(|v| *v *= scale);
-      block.d_norm2_beta.data.iter_mut().for_each(|v| *v *= scale);
-      block.d_ff_w1.data.iter_mut().for_each(|v| *v *= scale);
-      block.d_ff_w2.data.iter_mut().for_each(|v| *v *= scale);
-      block.d_ff_b1.data.iter_mut().for_each(|v| *v *= scale);
-      block.d_ff_b2.data.iter_mut().for_each(|v| *v *= scale);
-    });
+    for t in grads.iter_mut() {
+      t.data.iter_mut().for_each(|v| *v *= scale);
+    }
   }
-
   total_norm
 }
 

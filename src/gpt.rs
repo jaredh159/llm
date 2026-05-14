@@ -1,3 +1,5 @@
+use std::iter;
+
 use crate::embedding::{Embedding, EmbeddingCache};
 use crate::layer_norm::{LayerNorm, LayerNormCache};
 use crate::tensor::Tensor;
@@ -105,6 +107,77 @@ impl Gpt {
       block.ff.w1.randomize(0.2, rng);
       block.ff.w2.randomize(0.2, rng);
     }
+  }
+
+  /// Walk every learnable parameter tensor in canonical order.
+  ///
+  /// This is the single source of truth for "the set of params in this
+  /// model." `GptGrads::iter`, `GptGrads::iter_mut`, and
+  /// `Gpt::iter_params_mut` must all visit the same tensors in the same
+  /// order. Adding a new parameter? Touch this method + the matching
+  /// `GptGrads` field + both `iter*` methods. The invariant test
+  /// `iter_params_and_grads_agree_on_count_and_shape` will flag desync.
+  pub fn iter_params(&self) -> impl Iterator<Item = &Tensor> + '_ {
+    iter::once(&self.token_emb.weight)
+      .chain(iter::once(&self.pos_emb.weight))
+      .chain(iter::once(&self.output_proj))
+      .chain(iter::once(&self.final_norm.gamma))
+      .chain(iter::once(&self.final_norm.beta))
+      .chain(self.blocks.iter().flat_map(|b| {
+        [
+          &b.norm1.gamma,
+          &b.norm1.beta,
+          &b.norm2.gamma,
+          &b.norm2.beta,
+          &b.self_attn.w_q,
+          &b.self_attn.w_k,
+          &b.self_attn.w_v,
+          &b.self_attn.w_o,
+          &b.ff.w1,
+          &b.ff.b1,
+          &b.ff.w2,
+          &b.ff.b2,
+        ]
+      }))
+  }
+
+  /// `&mut` counterpart to `iter_params`. Must visit the same tensors in
+  /// the same order.
+  pub fn iter_params_mut(&mut self) -> impl Iterator<Item = &mut Tensor> + '_ {
+    let Self {
+      token_emb,
+      pos_emb,
+      output_proj,
+      final_norm,
+      blocks,
+    } = self;
+    iter::once(&mut token_emb.weight)
+      .chain(iter::once(&mut pos_emb.weight))
+      .chain(iter::once(output_proj))
+      .chain(iter::once(&mut final_norm.gamma))
+      .chain(iter::once(&mut final_norm.beta))
+      .chain(blocks.iter_mut().flat_map(|b| {
+        let TransformerBlock {
+          ff,
+          self_attn,
+          norm1,
+          norm2,
+        } = b;
+        [
+          &mut norm1.gamma,
+          &mut norm1.beta,
+          &mut norm2.gamma,
+          &mut norm2.beta,
+          &mut self_attn.w_q,
+          &mut self_attn.w_k,
+          &mut self_attn.w_v,
+          &mut self_attn.w_o,
+          &mut ff.w1,
+          &mut ff.b1,
+          &mut ff.w2,
+          &mut ff.b2,
+        ]
+      }))
   }
 
   /// SGD = "stochastic gradient descent"
@@ -275,18 +348,21 @@ pub struct GptGrads {
 }
 
 impl GptGrads {
+  /// Allocate a zero-initialized `GptGrads` shaped to match `model`. This
+  /// is the only place every parameter-gradient field is named explicitly
+  /// — every other op (`add_assign`, `scale_in_place`, `zero_in_place`,
+  /// `clip_grad_norm`, `Adam::step`) walks via `iter`/`iter_mut`.
   pub fn zeros_for_adam(model: &Gpt) -> Self {
-    let block = &model.blocks[0];
     GptGrads {
+      d_token_emb_weight: Tensor::zeros(model.token_emb.weight.shape.clone()),
+      d_pos_emb_weight: Tensor::zeros(model.pos_emb.weight.shape.clone()),
       d_output_proj: Tensor::zeros(model.output_proj.shape.clone()),
       d_final_norm_gamma: Tensor::zeros(model.final_norm.gamma.shape.clone()),
       d_final_norm_beta: Tensor::zeros(model.final_norm.beta.shape.clone()),
-      d_token_emb_weight: Tensor::zeros(model.token_emb.weight.shape.clone()),
-      d_pos_emb_weight: Tensor::zeros(model.pos_emb.weight.shape.clone()),
       block_grads: model
         .blocks
         .iter()
-        .map(|grad| TransformerBlockGrads {
+        .map(|block| TransformerBlockGrads {
           d_input: Tensor::zeros(vec![1]), // unused by adam
           d_norm1_gamma: Tensor::zeros(block.norm1.gamma.shape.clone()),
           d_norm1_beta: Tensor::zeros(block.norm1.beta.shape.clone()),
@@ -294,8 +370,8 @@ impl GptGrads {
           d_w_k: Tensor::zeros(block.self_attn.w_k.shape.clone()),
           d_w_v: Tensor::zeros(block.self_attn.w_v.shape.clone()),
           d_w_o: Tensor::zeros(block.self_attn.w_o.shape.clone()),
-          d_norm2_gamma: Tensor::zeros(block.norm1.gamma.shape.clone()),
-          d_norm2_beta: Tensor::zeros(block.norm1.beta.shape.clone()),
+          d_norm2_gamma: Tensor::zeros(block.norm2.gamma.shape.clone()),
+          d_norm2_beta: Tensor::zeros(block.norm2.beta.shape.clone()),
           d_ff_w1: Tensor::zeros(block.ff.w1.shape.clone()),
           d_ff_b1: Tensor::zeros(block.ff.b1.shape.clone()),
           d_ff_w2: Tensor::zeros(block.ff.w2.shape.clone()),
@@ -305,82 +381,103 @@ impl GptGrads {
     }
   }
 
+  /// Walk every parameter-gradient tensor in canonical order, matching
+  /// `Gpt::iter_params` tensor-for-tensor (same count, same shapes).
+  /// `d_input` is excluded — it's a per-block intermediate, not a param.
+  pub fn iter(&self) -> impl Iterator<Item = &Tensor> + '_ {
+    iter::once(&self.d_token_emb_weight)
+      .chain(iter::once(&self.d_pos_emb_weight))
+      .chain(iter::once(&self.d_output_proj))
+      .chain(iter::once(&self.d_final_norm_gamma))
+      .chain(iter::once(&self.d_final_norm_beta))
+      .chain(self.block_grads.iter().flat_map(|b| {
+        [
+          &b.d_norm1_gamma,
+          &b.d_norm1_beta,
+          &b.d_norm2_gamma,
+          &b.d_norm2_beta,
+          &b.d_w_q,
+          &b.d_w_k,
+          &b.d_w_v,
+          &b.d_w_o,
+          &b.d_ff_w1,
+          &b.d_ff_b1,
+          &b.d_ff_w2,
+          &b.d_ff_b2,
+        ]
+      }))
+  }
+
+  /// `&mut` counterpart to `iter`. Must visit the same tensors in the
+  /// same order.
+  pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut Tensor> + '_ {
+    let Self {
+      d_token_emb_weight,
+      d_pos_emb_weight,
+      d_output_proj,
+      d_final_norm_gamma,
+      d_final_norm_beta,
+      block_grads,
+    } = self;
+    iter::once(d_token_emb_weight)
+      .chain(iter::once(d_pos_emb_weight))
+      .chain(iter::once(d_output_proj))
+      .chain(iter::once(d_final_norm_gamma))
+      .chain(iter::once(d_final_norm_beta))
+      .chain(block_grads.iter_mut().flat_map(|b| {
+        let TransformerBlockGrads {
+          d_input: _,
+          d_norm1_gamma,
+          d_norm1_beta,
+          d_w_q,
+          d_w_k,
+          d_w_v,
+          d_w_o,
+          d_norm2_gamma,
+          d_norm2_beta,
+          d_ff_w1,
+          d_ff_b1,
+          d_ff_w2,
+          d_ff_b2,
+        } = b;
+        [
+          d_norm1_gamma,
+          d_norm1_beta,
+          d_norm2_gamma,
+          d_norm2_beta,
+          d_w_q,
+          d_w_k,
+          d_w_v,
+          d_w_o,
+          d_ff_w1,
+          d_ff_b1,
+          d_ff_w2,
+          d_ff_b2,
+        ]
+      }))
+  }
+
   pub fn add_assign(&mut self, other: &GptGrads) {
-    self.d_output_proj.add_assign(&other.d_output_proj);
-    self
-      .d_final_norm_gamma
-      .add_assign(&other.d_final_norm_gamma);
-    self.d_final_norm_beta.add_assign(&other.d_final_norm_beta);
-    self
-      .d_token_emb_weight
-      .add_assign(&other.d_token_emb_weight);
-    self.d_pos_emb_weight.add_assign(&other.d_pos_emb_weight);
-    for (i, block) in self.block_grads.iter_mut().enumerate() {
-      let o_block = &other.block_grads[i];
-      block.d_norm1_gamma.add_assign(&o_block.d_norm1_gamma);
-      block.d_norm1_beta.add_assign(&o_block.d_norm1_beta);
-      block.d_w_q.add_assign(&o_block.d_w_q);
-      block.d_w_k.add_assign(&o_block.d_w_k);
-      block.d_w_v.add_assign(&o_block.d_w_v);
-      block.d_w_o.add_assign(&o_block.d_w_o);
-      block.d_norm2_gamma.add_assign(&o_block.d_norm2_gamma);
-      block.d_norm2_beta.add_assign(&o_block.d_norm2_beta);
-      block.d_ff_w1.add_assign(&o_block.d_ff_w1);
-      block.d_ff_b1.add_assign(&o_block.d_ff_b1);
-      block.d_ff_w2.add_assign(&o_block.d_ff_w2);
-      block.d_ff_b2.add_assign(&o_block.d_ff_b2);
+    for (a, b) in self.iter_mut().zip(other.iter()) {
+      a.add_assign(b);
     }
   }
 
   pub fn scale_in_place(&mut self, scalar: f32) {
-    self.d_output_proj.scale_in_place(scalar);
-    self.d_final_norm_gamma.scale_in_place(scalar);
-    self.d_final_norm_beta.scale_in_place(scalar);
-    self.d_token_emb_weight.scale_in_place(scalar);
-    self.d_pos_emb_weight.scale_in_place(scalar);
-    for block in self.block_grads.iter_mut() {
-      block.d_norm1_gamma.scale_in_place(scalar);
-      block.d_norm1_beta.scale_in_place(scalar);
-      block.d_w_q.scale_in_place(scalar);
-      block.d_w_k.scale_in_place(scalar);
-      block.d_w_v.scale_in_place(scalar);
-      block.d_w_o.scale_in_place(scalar);
-      block.d_norm2_gamma.scale_in_place(scalar);
-      block.d_norm2_beta.scale_in_place(scalar);
-      block.d_ff_w1.scale_in_place(scalar);
-      block.d_ff_b1.scale_in_place(scalar);
-      block.d_ff_w2.scale_in_place(scalar);
-      block.d_ff_b2.scale_in_place(scalar);
+    for g in self.iter_mut() {
+      g.scale_in_place(scalar);
     }
   }
 
-  /// Reset every parameter-gradient field to zero in place, reusing the
+  /// Reset every parameter-gradient tensor to zero in place, reusing the
   /// existing buffers. Lets a caller hoist `GptGrads::zeros_for_adam`
   /// out of a training loop and reuse one accumulator across steps.
   ///
-  /// `block_grads[i].d_input` is *not* zeroed — it's allocated as
-  /// `Tensor::zeros(vec![1])` in `zeros_for_adam` and isn't read by
-  /// Adam or by gradient accumulation. Keeping it untouched matches
-  /// how `zeros_for_adam` leaves it.
+  /// `block_grads[i].d_input` is *not* zeroed — it's not visited by
+  /// `iter_mut` (it's a per-block intermediate, not a parameter gradient).
   pub fn zero_in_place(&mut self) {
-    self.d_output_proj.zero_in_place();
-    self.d_final_norm_gamma.zero_in_place();
-    self.d_final_norm_beta.zero_in_place();
-    self.d_token_emb_weight.zero_in_place();
-    self.d_pos_emb_weight.zero_in_place();
-    for block in self.block_grads.iter_mut() {
-      block.d_norm1_gamma.zero_in_place();
-      block.d_norm1_beta.zero_in_place();
-      block.d_w_q.zero_in_place();
-      block.d_w_k.zero_in_place();
-      block.d_w_v.zero_in_place();
-      block.d_w_o.zero_in_place();
-      block.d_norm2_gamma.zero_in_place();
-      block.d_norm2_beta.zero_in_place();
-      block.d_ff_w1.zero_in_place();
-      block.d_ff_b1.zero_in_place();
-      block.d_ff_w2.zero_in_place();
-      block.d_ff_b2.zero_in_place();
+    for g in self.iter_mut() {
+      g.zero_in_place();
     }
   }
 }
@@ -1355,5 +1452,52 @@ mod tests {
     let data = logits.data();
     assert!((data[0] - -0.5).abs() < 1e-4, "got {}", data[0]);
     assert!((data[1] - 0.5).abs() < 1e-4, "got {}", data[1]);
+  }
+
+  /// Pins the contract between the four parameter-walking iterators:
+  /// `Gpt::iter_params`, `Gpt::iter_params_mut`, `GptGrads::iter`, and
+  /// `GptGrads::iter_mut`. They MUST visit the same tensors in the same
+  /// order — every other op in `gpt.rs` / `optimizer.rs` (add_assign,
+  /// scale_in_place, zero_in_place, clip_grad_norm, Adam::step) walks
+  /// via these. If they desync, training silently skips or double-walks
+  /// a parameter.
+  ///
+  /// This test is the canary: after adding any new parameter to the
+  /// model, run the tests — if this one fails, you forgot to update
+  /// one of the iter methods.
+  #[test]
+  fn iter_params_and_grads_agree_on_count_and_shape() {
+    // Two-block model, every block has its own copies of all params,
+    // so any per-block desync (e.g. forgetting d_norm2 in only one
+    // of the four iterators) shows up.
+    let mut model = Gpt::new(5, 6, 4, 2, 8, 2);
+    let grads = GptGrads::zeros_for_adam(&model);
+
+    let param_shapes: Vec<Vec<usize>> = model.iter_params().map(|t| t.shape().to_vec()).collect();
+    let grad_shapes: Vec<Vec<usize>> = grads.iter().map(|t| t.shape().to_vec()).collect();
+    assert_eq!(
+      param_shapes, grad_shapes,
+      "Gpt::iter_params and GptGrads::iter disagree on shape sequence"
+    );
+
+    let param_mut_shapes: Vec<Vec<usize>> = model
+      .iter_params_mut()
+      .map(|t| t.shape().to_vec())
+      .collect();
+    assert_eq!(
+      param_shapes, param_mut_shapes,
+      "Gpt::iter_params and Gpt::iter_params_mut disagree"
+    );
+
+    let mut grads_mut = GptGrads::zeros_for_adam(&model);
+    let grad_mut_shapes: Vec<Vec<usize>> =
+      grads_mut.iter_mut().map(|t| t.shape().to_vec()).collect();
+    assert_eq!(
+      grad_shapes, grad_mut_shapes,
+      "GptGrads::iter and GptGrads::iter_mut disagree"
+    );
+
+    // A two-block model: 5 top-level params + 12 per block × 2 blocks = 29.
+    assert_eq!(param_shapes.len(), 5 + 12 * 2);
   }
 }
