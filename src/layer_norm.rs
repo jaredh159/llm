@@ -1,6 +1,6 @@
 use crate::tensor::Tensor;
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct LayerNorm {
   pub gamma: Tensor,
   pub beta: Tensor,

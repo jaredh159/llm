@@ -124,7 +124,7 @@ impl Gpt {
       .chain(iter::once(&self.final_norm.gamma))
       .chain(iter::once(&self.final_norm.beta))
       .chain(self.blocks.iter().flat_map(|b| {
-        [
+        let mut params: Vec<&Tensor> = vec![
           &b.norm1.gamma,
           &b.norm1.beta,
           &b.norm2.gamma,
@@ -137,7 +137,16 @@ impl Gpt {
           &b.ff.b1,
           &b.ff.w2,
           &b.ff.b2,
-        ]
+        ];
+        for ln in &b.self_attn.qk_ln_q {
+          params.push(&ln.gamma);
+          params.push(&ln.beta);
+        }
+        for ln in &b.self_attn.qk_ln_k {
+          params.push(&ln.gamma);
+          params.push(&ln.beta);
+        }
+        params
       }))
   }
 
@@ -163,20 +172,38 @@ impl Gpt {
           norm1,
           norm2,
         } = b;
-        [
+        let crate::attention::MultiHeadAttention {
+          w_q,
+          w_k,
+          w_v,
+          w_o,
+          qk_ln_q,
+          qk_ln_k,
+          num_heads: _,
+        } = self_attn;
+        let mut params: Vec<&mut Tensor> = vec![
           &mut norm1.gamma,
           &mut norm1.beta,
           &mut norm2.gamma,
           &mut norm2.beta,
-          &mut self_attn.w_q,
-          &mut self_attn.w_k,
-          &mut self_attn.w_v,
-          &mut self_attn.w_o,
+          w_q,
+          w_k,
+          w_v,
+          w_o,
           &mut ff.w1,
           &mut ff.b1,
           &mut ff.w2,
           &mut ff.b2,
-        ]
+        ];
+        for ln in qk_ln_q.iter_mut() {
+          params.push(&mut ln.gamma);
+          params.push(&mut ln.beta);
+        }
+        for ln in qk_ln_k.iter_mut() {
+          params.push(&mut ln.gamma);
+          params.push(&mut ln.beta);
+        }
+        params
       }))
   }
 
@@ -362,20 +389,32 @@ impl GptGrads {
       block_grads: model
         .blocks
         .iter()
-        .map(|block| TransformerBlockGrads {
-          d_input: Tensor::zeros(vec![1]), // unused by adam
-          d_norm1_gamma: Tensor::zeros(block.norm1.gamma.shape.clone()),
-          d_norm1_beta: Tensor::zeros(block.norm1.beta.shape.clone()),
-          d_w_q: Tensor::zeros(block.self_attn.w_q.shape.clone()),
-          d_w_k: Tensor::zeros(block.self_attn.w_k.shape.clone()),
-          d_w_v: Tensor::zeros(block.self_attn.w_v.shape.clone()),
-          d_w_o: Tensor::zeros(block.self_attn.w_o.shape.clone()),
-          d_norm2_gamma: Tensor::zeros(block.norm2.gamma.shape.clone()),
-          d_norm2_beta: Tensor::zeros(block.norm2.beta.shape.clone()),
-          d_ff_w1: Tensor::zeros(block.ff.w1.shape.clone()),
-          d_ff_b1: Tensor::zeros(block.ff.b1.shape.clone()),
-          d_ff_w2: Tensor::zeros(block.ff.w2.shape.clone()),
-          d_ff_b2: Tensor::zeros(block.ff.b2.shape.clone()),
+        .map(|block| {
+          let zeros_per_ln = |lns: &Vec<crate::layer_norm::LayerNorm>| -> Vec<Tensor> {
+            lns
+              .iter()
+              .map(|ln| Tensor::zeros(ln.gamma.shape.clone()))
+              .collect()
+          };
+          TransformerBlockGrads {
+            d_input: Tensor::zeros(vec![1]), // unused by adam
+            d_norm1_gamma: Tensor::zeros(block.norm1.gamma.shape.clone()),
+            d_norm1_beta: Tensor::zeros(block.norm1.beta.shape.clone()),
+            d_w_q: Tensor::zeros(block.self_attn.w_q.shape.clone()),
+            d_w_k: Tensor::zeros(block.self_attn.w_k.shape.clone()),
+            d_w_v: Tensor::zeros(block.self_attn.w_v.shape.clone()),
+            d_w_o: Tensor::zeros(block.self_attn.w_o.shape.clone()),
+            d_norm2_gamma: Tensor::zeros(block.norm2.gamma.shape.clone()),
+            d_norm2_beta: Tensor::zeros(block.norm2.beta.shape.clone()),
+            d_ff_w1: Tensor::zeros(block.ff.w1.shape.clone()),
+            d_ff_b1: Tensor::zeros(block.ff.b1.shape.clone()),
+            d_ff_w2: Tensor::zeros(block.ff.w2.shape.clone()),
+            d_ff_b2: Tensor::zeros(block.ff.b2.shape.clone()),
+            d_qk_ln_q_gammas: zeros_per_ln(&block.self_attn.qk_ln_q),
+            d_qk_ln_q_betas: zeros_per_ln(&block.self_attn.qk_ln_q),
+            d_qk_ln_k_gammas: zeros_per_ln(&block.self_attn.qk_ln_k),
+            d_qk_ln_k_betas: zeros_per_ln(&block.self_attn.qk_ln_k),
+          }
         })
         .collect(),
     }
@@ -391,7 +430,7 @@ impl GptGrads {
       .chain(iter::once(&self.d_final_norm_gamma))
       .chain(iter::once(&self.d_final_norm_beta))
       .chain(self.block_grads.iter().flat_map(|b| {
-        [
+        let mut grads: Vec<&Tensor> = vec![
           &b.d_norm1_gamma,
           &b.d_norm1_beta,
           &b.d_norm2_gamma,
@@ -404,7 +443,16 @@ impl GptGrads {
           &b.d_ff_b1,
           &b.d_ff_w2,
           &b.d_ff_b2,
-        ]
+        ];
+        for (g, bt) in b.d_qk_ln_q_gammas.iter().zip(b.d_qk_ln_q_betas.iter()) {
+          grads.push(g);
+          grads.push(bt);
+        }
+        for (g, bt) in b.d_qk_ln_k_gammas.iter().zip(b.d_qk_ln_k_betas.iter()) {
+          grads.push(g);
+          grads.push(bt);
+        }
+        grads
       }))
   }
 
@@ -439,8 +487,12 @@ impl GptGrads {
           d_ff_b1,
           d_ff_w2,
           d_ff_b2,
+          d_qk_ln_q_gammas,
+          d_qk_ln_q_betas,
+          d_qk_ln_k_gammas,
+          d_qk_ln_k_betas,
         } = b;
-        [
+        let mut grads: Vec<&mut Tensor> = vec![
           d_norm1_gamma,
           d_norm1_beta,
           d_norm2_gamma,
@@ -453,7 +505,22 @@ impl GptGrads {
           d_ff_b1,
           d_ff_w2,
           d_ff_b2,
-        ]
+        ];
+        for (g, bt) in d_qk_ln_q_gammas
+          .iter_mut()
+          .zip(d_qk_ln_q_betas.iter_mut())
+        {
+          grads.push(g);
+          grads.push(bt);
+        }
+        for (g, bt) in d_qk_ln_k_gammas
+          .iter_mut()
+          .zip(d_qk_ln_k_betas.iter_mut())
+        {
+          grads.push(g);
+          grads.push(bt);
+        }
+        grads
       }))
   }
 
@@ -990,7 +1057,11 @@ mod tests {
     let (_, cache) = model.forward(&token_ids);
     let grads = model.backward(&token_ids, &d_logits, &cache);
 
-    let tol = 5e-3_f32;
+    // 1e-2 (was 5e-3) — QK-LN backward divides by per-row stddev. With
+    // d_k=2 in this fixture, stddev estimates are coarse and the LN
+    // backward path is precision-sensitive; chaining through the full
+    // GPT amplifies that further. Block-level tests already use 1e-2.
+    let tol = 1e-2_f32;
 
     // Helper: compare analytic gradient to numerical, element-wise.
     let compare = |name: &str, analytic: &Tensor, numerical: &Tensor| {
@@ -1188,6 +1259,61 @@ mod tests {
         };
         let numerical = numerical_gradient(&block.ff.b2, loss_fn);
         compare(&format!("block[{i}].d_ff_b2"), &bg.d_ff_b2, &numerical);
+      }
+      // QK-LN per-head γ/β grads.
+      for h in 0..block.self_attn.num_heads {
+        {
+          let loss_fn = |w: &Tensor| -> f32 {
+            let mut probe = fixture_gpt_d4();
+            probe.blocks[i].self_attn.qk_ln_q[h].gamma = w.clone();
+            cross_entropy(&probe.forward(&token_ids).0, &targets)
+          };
+          let numerical = numerical_gradient(&block.self_attn.qk_ln_q[h].gamma, loss_fn);
+          compare(
+            &format!("block[{i}].d_qk_ln_q_gammas[{h}]"),
+            &bg.d_qk_ln_q_gammas[h],
+            &numerical,
+          );
+        }
+        {
+          let loss_fn = |w: &Tensor| -> f32 {
+            let mut probe = fixture_gpt_d4();
+            probe.blocks[i].self_attn.qk_ln_q[h].beta = w.clone();
+            cross_entropy(&probe.forward(&token_ids).0, &targets)
+          };
+          let numerical = numerical_gradient(&block.self_attn.qk_ln_q[h].beta, loss_fn);
+          compare(
+            &format!("block[{i}].d_qk_ln_q_betas[{h}]"),
+            &bg.d_qk_ln_q_betas[h],
+            &numerical,
+          );
+        }
+        {
+          let loss_fn = |w: &Tensor| -> f32 {
+            let mut probe = fixture_gpt_d4();
+            probe.blocks[i].self_attn.qk_ln_k[h].gamma = w.clone();
+            cross_entropy(&probe.forward(&token_ids).0, &targets)
+          };
+          let numerical = numerical_gradient(&block.self_attn.qk_ln_k[h].gamma, loss_fn);
+          compare(
+            &format!("block[{i}].d_qk_ln_k_gammas[{h}]"),
+            &bg.d_qk_ln_k_gammas[h],
+            &numerical,
+          );
+        }
+        {
+          let loss_fn = |w: &Tensor| -> f32 {
+            let mut probe = fixture_gpt_d4();
+            probe.blocks[i].self_attn.qk_ln_k[h].beta = w.clone();
+            cross_entropy(&probe.forward(&token_ids).0, &targets)
+          };
+          let numerical = numerical_gradient(&block.self_attn.qk_ln_k[h].beta, loss_fn);
+          compare(
+            &format!("block[{i}].d_qk_ln_k_betas[{h}]"),
+            &bg.d_qk_ln_k_betas[h],
+            &numerical,
+          );
+        }
       }
     }
   }
@@ -1497,7 +1623,11 @@ mod tests {
       "GptGrads::iter and GptGrads::iter_mut disagree"
     );
 
-    // A two-block model: 5 top-level params + 12 per block × 2 blocks = 29.
-    assert_eq!(param_shapes.len(), 5 + 12 * 2);
+    // Two-block model, num_heads=2: 5 top-level params + per block:
+    //   12 base params + 2 heads × 4 LN params (γ_q, β_q, γ_k, β_k each).
+    // → 5 + (12 + 8) × 2 = 45.
+    let num_heads = 2;
+    let params_per_block = 12 + 4 * num_heads;
+    assert_eq!(param_shapes.len(), 5 + params_per_block * 2);
   }
 }

@@ -1,3 +1,4 @@
+use crate::layer_norm::{LayerNorm, LayerNormCache};
 use crate::tensor::Tensor;
 
 /// Activations stashed by `attention` for `attention_backward` to consume.
@@ -64,6 +65,13 @@ pub struct MultiHeadAttentionCache {
   v: Tensor,
   head_caches: Vec<AttentionCache>,
   out_concat: Tensor,
+  qk_ln_q: Vec<LayerNormCache>,
+  qk_ln_k: Vec<LayerNormCache>,
+  // Post-LN h_q / h_k per head — the actual operands of `Q·K^T` at
+  // forward time. `attention_backward` needs these (not pre-LN slices)
+  // to compute gradients consistent with the forward pass.
+  qk_ln_q_out: Vec<Tensor>,
+  qk_ln_k_out: Vec<Tensor>,
 }
 
 impl MultiHeadAttentionCache {
@@ -91,6 +99,36 @@ pub struct MultiHeadAttention {
   /// output matrix to combine results from n_heads back into one
   pub w_o: Tensor,
   pub num_heads: usize,
+  // QK-LayerNorm (Dehghani et al. ViT-22B; Zhai et al. "Stabilizing Transformer
+  // Training by Preventing Attention Entropy Collapse").
+  pub qk_ln_q: Vec<LayerNorm>,
+  pub qk_ln_k: Vec<LayerNorm>,
+}
+
+/// Gradients returned by `MultiHeadAttention::backward`. Replaces the
+/// previous 5-tuple now that QK-LN adds per-head γ/β parameters whose
+/// gradients also need to be reported back out for the optimizer.
+///
+/// Fields you need to populate (the failing test references each):
+///   - `d_input: Tensor`                        — gradient w.r.t. block input
+///   - `d_w_q, d_w_k, d_w_v, d_w_o: Tensor`     — the four projection grads
+///   - `d_qk_ln_q_gammas: Vec<Tensor>`          — one per head, shape [d_k]
+///   - `d_qk_ln_q_betas:  Vec<Tensor>`          — one per head, shape [d_k]
+///   - `d_qk_ln_k_gammas: Vec<Tensor>`          — one per head, shape [d_k]
+///   - `d_qk_ln_k_betas:  Vec<Tensor>`          — one per head, shape [d_k]
+///
+/// The Vecs are length `num_heads` and indexed in the same head order
+/// the forward loop visits.
+pub struct MhaGrads {
+  pub d_input: Tensor,
+  pub d_w_q: Tensor,
+  pub d_w_k: Tensor,
+  pub d_w_v: Tensor,
+  pub d_w_o: Tensor,
+  pub d_qk_ln_q_gammas: Vec<Tensor>,
+  pub d_qk_ln_q_betas: Vec<Tensor>,
+  pub d_qk_ln_k_gammas: Vec<Tensor>,
+  pub d_qk_ln_k_betas: Vec<Tensor>,
 }
 
 impl MultiHeadAttention {
@@ -100,11 +138,18 @@ impl MultiHeadAttention {
   /// d_model must be divisible by num_heads.
   pub fn new(d_model: usize, num_heads: usize) -> Self {
     assert!(d_model % num_heads == 0);
+    // DROP-IN: also build `num_heads` LayerNorms (each of dim `d_model /
+    // num_heads = d_k`) for the QK-LN Q-path and another `num_heads` for
+    // the K-path. `LayerNorm::new(d_k)` gives γ=1, β=0 — the identity
+    // init, which is exactly what we want (model starts behaving like
+    // pre-QK-LN and learns to deviate only if loss-gradients justify it).
     MultiHeadAttention {
       w_q: Tensor::zeros(vec![d_model, d_model]),
       w_k: Tensor::zeros(vec![d_model, d_model]),
       w_v: Tensor::zeros(vec![d_model, d_model]),
       w_o: Tensor::zeros(vec![d_model, d_model]),
+      qk_ln_q: vec![LayerNorm::new(d_model / num_heads); num_heads],
+      qk_ln_k: vec![LayerNorm::new(d_model / num_heads); num_heads],
       num_heads,
     }
   }
@@ -130,6 +175,10 @@ impl MultiHeadAttention {
     let v = input.matmul(&self.w_v);
     let mut outputs = Vec::with_capacity(self.num_heads);
     let mut head_caches = Vec::with_capacity(self.num_heads);
+    let mut qk_ln_q = Vec::with_capacity(self.num_heads);
+    let mut qk_ln_k = Vec::with_capacity(self.num_heads);
+    let mut qk_ln_q_out = Vec::with_capacity(self.num_heads);
+    let mut qk_ln_k_out = Vec::with_capacity(self.num_heads);
 
     // 2. Split each into per-head chunks (slice_cols)
     // slicing is across dimensions of the tokens, every individual head
@@ -142,6 +191,14 @@ impl MultiHeadAttention {
       let h_q = q.slice_cols(start, end);
       let h_k = k.slice_cols(start, end);
       let h_v = v.slice_cols(start, end);
+
+      let (h_q, qk_ln_q_cache) = self.qk_ln_q[head_idx].forward(&h_q);
+      let (h_k, qk_ln_k_cache) = self.qk_ln_k[head_idx].forward(&h_k);
+      qk_ln_q.push(qk_ln_q_cache);
+      qk_ln_k.push(qk_ln_k_cache);
+      qk_ln_q_out.push(h_q.clone());
+      qk_ln_k_out.push(h_k.clone());
+
       // 3. Run single-head attention on each head
       let (h_out, h_cache) = attention(&h_q, &h_k, &h_v);
       outputs.push(h_out);
@@ -154,7 +211,17 @@ impl MultiHeadAttention {
     let output = out_concat.matmul(&self.w_o);
     (
       output,
-      MultiHeadAttentionCache { k, q, v, head_caches, out_concat },
+      MultiHeadAttentionCache {
+        k,
+        q,
+        v,
+        head_caches,
+        out_concat,
+        qk_ln_q,
+        qk_ln_k,
+        qk_ln_q_out,
+        qk_ln_k_out,
+      },
     )
   }
 
@@ -172,7 +239,7 @@ impl MultiHeadAttention {
     input: &Tensor,
     d_output: &Tensor,
     cache: &MultiHeadAttentionCache,
-  ) -> (Tensor, Tensor, Tensor, Tensor, Tensor) {
+  ) -> MhaGrads {
     // 1. Undo `concat @ W_o` with `matmul_backward` → `d_concat, d_w_o`.
     let (d_concat, d_w_o) = Tensor::matmul_backward(&cache.out_concat, &self.w_o, d_output);
 
@@ -180,28 +247,39 @@ impl MultiHeadAttention {
     let d_k = self.w_q.dim(0) / self.num_heads;
     let d_h_outs = Tensor::concat_cols_backward(&d_concat, &vec![d_k; self.num_heads]);
 
-    // 3. Loop per head: `attention_backward(h_q, h_k, h_v, d_h_out)` →
-    //    per-head `(d_h_q, d_h_k, d_h_v)`. Sum each into full-width
-    //    `d_q, d_k, d_v` via `slice_cols_backward`.
+    // 3. Loop per head. Reverse-order of forward: attention → LN → slice.
+    //    So in backward: attention_backward first (consuming post-LN h_q/h_k
+    //    stashed in cache), then chain through each head's LN.backward to
+    //    convert post-LN grads into pre-LN grads, harvesting γ/β grads.
     let mut d_h_qs = Vec::with_capacity(self.num_heads);
     let mut d_h_ks = Vec::with_capacity(self.num_heads);
     let mut d_h_vs = Vec::with_capacity(self.num_heads);
+    let mut d_qk_ln_q_gammas = Vec::with_capacity(self.num_heads);
+    let mut d_qk_ln_q_betas = Vec::with_capacity(self.num_heads);
+    let mut d_qk_ln_k_gammas = Vec::with_capacity(self.num_heads);
+    let mut d_qk_ln_k_betas = Vec::with_capacity(self.num_heads);
     for head_idx in 0..self.num_heads {
       let start = head_idx * d_k;
       let end = start + d_k;
-      let h_q = cache.q.slice_cols(start, end);
-      let h_k = cache.k.slice_cols(start, end);
       let h_v = cache.v.slice_cols(start, end);
-      let (d_h_q, d_h_k, d_h_v) = attention_backward(
-        &h_q,
-        &h_k,
+      let (d_h_q_post_ln, d_h_k_post_ln, d_h_v) = attention_backward(
+        &cache.qk_ln_q_out[head_idx],
+        &cache.qk_ln_k_out[head_idx],
         &h_v,
         &d_h_outs[head_idx],
         &cache.head_caches[head_idx],
       );
-      d_h_qs.push(d_h_q);
-      d_h_ks.push(d_h_k);
+      let (d_h_q_pre_ln, d_gamma_q, d_beta_q) = self.qk_ln_q[head_idx]
+        .backward(&d_h_q_post_ln, &cache.qk_ln_q[head_idx]);
+      let (d_h_k_pre_ln, d_gamma_k, d_beta_k) = self.qk_ln_k[head_idx]
+        .backward(&d_h_k_post_ln, &cache.qk_ln_k[head_idx]);
+      d_h_qs.push(d_h_q_pre_ln);
+      d_h_ks.push(d_h_k_pre_ln);
       d_h_vs.push(d_h_v);
+      d_qk_ln_q_gammas.push(d_gamma_q);
+      d_qk_ln_q_betas.push(d_beta_q);
+      d_qk_ln_k_gammas.push(d_gamma_k);
+      d_qk_ln_k_betas.push(d_beta_k);
     }
     let d_q = Tensor::concat_cols(&d_h_qs);
     let d_k = Tensor::concat_cols(&d_h_ks);
@@ -215,7 +293,17 @@ impl MultiHeadAttention {
     let (d_input_v, d_w_v) = Tensor::matmul_backward(input, &self.w_v, &d_v);
     let d_input = d_input_q.add(&d_input_k).add(&d_input_v);
 
-    (d_input, d_w_q, d_w_k, d_w_v, d_w_o)
+    MhaGrads {
+      d_input,
+      d_w_q,
+      d_w_k,
+      d_w_v,
+      d_w_o,
+      d_qk_ln_q_gammas,
+      d_qk_ln_q_betas,
+      d_qk_ln_k_gammas,
+      d_qk_ln_k_betas,
+    }
   }
 }
 
@@ -607,10 +695,18 @@ mod tests {
     let (_, cache) = mha.forward(&real_input);
 
     // Reference: real input + real cache.
-    let (ref_d_input, _, _, _, ref_d_w_o) = mha.backward(&real_input, &d_output, &cache);
+    let MhaGrads {
+      d_input: ref_d_input,
+      d_w_o: ref_d_w_o,
+      ..
+    } = mha.backward(&real_input, &d_output, &cache);
 
     // Mismatched: bogus input + real cache.
-    let (actual_d_input, _, _, _, actual_d_w_o) = mha.backward(&bogus_input, &d_output, &cache);
+    let MhaGrads {
+      d_input: actual_d_input,
+      d_w_o: actual_d_w_o,
+      ..
+    } = mha.backward(&bogus_input, &d_output, &cache);
 
     // d_input flows through cache-derived d_q/d_k/d_v → independent of input.
     assert_eq!(actual_d_input.shape(), ref_d_input.shape());
@@ -658,7 +754,7 @@ mod tests {
     );
 
     let (_, cache) = mha.forward(&input);
-    let (d_input, _, _, _, _) = mha.backward(&input, &d_output, &cache);
+    let MhaGrads { d_input, .. } = mha.backward(&input, &d_output, &cache);
 
     let d_output_ref = &d_output;
     let mha_ref = &mha;
@@ -705,7 +801,7 @@ mod tests {
     );
 
     let (_, cache) = mha.forward(&input);
-    let (_, d_w_q, _, _, _) = mha.backward(&input, &d_output, &cache);
+    let MhaGrads { d_w_q, .. } = mha.backward(&input, &d_output, &cache);
 
     let input_ref = &input;
     let d_output_ref = &d_output;
@@ -757,7 +853,7 @@ mod tests {
     );
 
     let (_, cache) = mha.forward(&input);
-    let (_, _, d_w_k, _, _) = mha.backward(&input, &d_output, &cache);
+    let MhaGrads { d_w_k, .. } = mha.backward(&input, &d_output, &cache);
 
     let input_ref = &input;
     let d_output_ref = &d_output;
@@ -809,7 +905,7 @@ mod tests {
     );
 
     let (_, cache) = mha.forward(&input);
-    let (_, _, _, d_w_v, _) = mha.backward(&input, &d_output, &cache);
+    let MhaGrads { d_w_v, .. } = mha.backward(&input, &d_output, &cache);
 
     let input_ref = &input;
     let d_output_ref = &d_output;
@@ -861,7 +957,7 @@ mod tests {
     );
 
     let (_, cache) = mha.forward(&input);
-    let (_, _, _, _, d_w_o) = mha.backward(&input, &d_output, &cache);
+    let MhaGrads { d_w_o, .. } = mha.backward(&input, &d_output, &cache);
 
     let input_ref = &input;
     let d_output_ref = &d_output;
@@ -886,6 +982,120 @@ mod tests {
       assert!(
         (got - want).abs() < 1e-2,
         "d_w_o mismatch: got {}, want {}",
+        got,
+        want
+      );
+    }
+  }
+
+  /// Numerical gradient check for `d_qk_ln_q_gammas[0]` — the gradient
+  /// of head-0's QK-LN Q-side `gamma` parameter. This is the *new*
+  /// surface area the QK-LN backward must produce; the existing
+  /// `d_input`/`d_w_q`/`d_w_k` checks (currently red after the forward
+  /// wire-in) will also flip back to green once backward correctly
+  /// chains `LayerNorm::backward` per head.
+  ///
+  /// Non-identity `gamma` is loaded into both heads so the gradient is
+  /// substantive (γ=1 everywhere makes ∂loss/∂γ small and the test
+  /// less discriminating).
+  ///
+  /// ── Forcing function: this test won't compile until you land ──
+  ///
+  /// 1. **Populate `MhaGrads`** (above) with the 9 fields listed in its
+  ///    docstring.
+  ///
+  /// 2. **Change `MHA::backward`'s return type** from the 5-tuple to
+  ///    `MhaGrads`. Inside the per-head loop, after `attention_backward`
+  ///    produces `d_h_q`/`d_h_k` (treat these as gradients w.r.t. the
+  ///    *post-LN* tensors), feed each through the matching LN:
+  ///
+  ///    ```ignore
+  ///    let (d_h_q_pre_ln, d_gamma_q, d_beta_q) =
+  ///        self.qk_ln_q[head_idx].backward(&d_h_q, &cache.qk_ln_q_caches[head_idx]);
+  ///    let (d_h_k_pre_ln, d_gamma_k, d_beta_k) =
+  ///        self.qk_ln_k[head_idx].backward(&d_h_k, &cache.qk_ln_k_caches[head_idx]);
+  ///    ```
+  ///
+  ///    `d_h_q_pre_ln` / `d_h_k_pre_ln` are what flow into the existing
+  ///    `slice_cols_backward` → `matmul_backward(input, w_*)` chain.
+  ///
+  /// 3. **Cache plumbing**: this also needs `qk_ln_q_caches` and
+  ///    `qk_ln_k_caches: Vec<LayerNormCache>` fields on
+  ///    `MultiHeadAttentionCache` — populate them in forward (you're
+  ///    currently `_`-discarding the LN caches).
+  ///
+  /// 4. **Migration** (mechanical):
+  ///    - `attention_backward` still wants post-LN `h_q`/`h_k` as its
+  ///      `q`/`k` arguments — stash those in `MultiHeadAttentionCache`
+  ///      too, OR recompute via `LN.forward(cache.q.slice_cols(...))`.
+  ///    - Update the 5 existing `test_mha_backward_d_*` destructure
+  ///      patterns (`let (_, d_w_q, _, _, _) = ...` → `let grads = ...; grads.d_w_q`).
+  ///    - Update `TransformerBlock::backward` where it calls
+  ///      `MHA::backward` (same pattern shift).
+  ///
+  /// After all of the above lands, the existing d_input/d_w_q/d_w_k
+  /// numerical checks (currently failing) will also pass — they pin
+  /// that the LN backward correctly chains into the rest of MHA backward.
+  #[test]
+  fn test_mha_backward_d_qk_ln_q_gamma_matches_numerical_gradient() {
+    let mut mha = fixture_mha();
+    // d_k = 4 / 2 = 2. Set non-identity γ so the gradient is meaningful.
+    mha.qk_ln_q[0].gamma = Tensor::new(vec![1.3, -0.7], vec![2]);
+    mha.qk_ln_q[1].gamma = Tensor::new(vec![0.5, 1.1], vec![2]);
+    mha.qk_ln_k[0].gamma = Tensor::new(vec![-0.4, 1.2], vec![2]);
+    mha.qk_ln_k[1].gamma = Tensor::new(vec![0.8, -0.6], vec![2]);
+
+    let input = Tensor::new(
+      vec![
+        0.5, -1.0, 2.0, 0.3, //
+        -0.3, 0.7, 1.5, -0.9, //
+        1.1, 0.2, -0.4, 0.8,
+      ],
+      vec![3, 4],
+    );
+    let d_output = Tensor::new(
+      vec![
+        1.0, -2.0, 0.5, 0.3, //
+        0.3, 1.2, -0.8, 0.6, //
+        -0.4, 0.6, 0.9, -0.5,
+      ],
+      vec![3, 4],
+    );
+
+    let (_, cache) = mha.forward(&input);
+    let grads = mha.backward(&input, &d_output, &cache);
+
+    let input_ref = &input;
+    let d_output_ref = &d_output;
+    let mha_ref = &mha;
+    let loss_fn = |gamma_q_0: &Tensor| -> f32 {
+      let mut probe = MultiHeadAttention::new(4, 2);
+      probe.w_q = mha_ref.w_q.clone();
+      probe.w_k = mha_ref.w_k.clone();
+      probe.w_v = mha_ref.w_v.clone();
+      probe.w_o = mha_ref.w_o.clone();
+      probe.qk_ln_q = mha_ref.qk_ln_q.clone();
+      probe.qk_ln_k = mha_ref.qk_ln_k.clone();
+      probe.qk_ln_q[0].gamma = gamma_q_0.clone();
+      let (y, _) = probe.forward(input_ref);
+      y.data()
+        .iter()
+        .zip(d_output_ref.data())
+        .map(|(a, b)| a * b)
+        .sum()
+    };
+    let numerical = crate::test_utils::numerical_gradient(&mha.qk_ln_q[0].gamma, loss_fn);
+
+    assert_eq!(grads.d_qk_ln_q_gammas[0].shape(), &[2]);
+    assert_eq!(grads.d_qk_ln_q_gammas[0].shape(), numerical.shape());
+    for (got, want) in grads.d_qk_ln_q_gammas[0]
+      .data()
+      .iter()
+      .zip(numerical.data())
+    {
+      assert!(
+        (got - want).abs() < 1e-2,
+        "d_qk_ln_q_gammas[0] mismatch: got {}, want {}",
         got,
         want
       );
@@ -1356,6 +1566,83 @@ mod tests {
     assert!((data[1] - 0.0).abs() < 1e-3);
     assert!((data[2] - 0.0).abs() < 1e-3);
     assert!((data[3] - 0.0).abs() < 1e-3);
+  }
+
+  /// QK-LayerNorm: with deliberately huge `w_q` / `w_k` magnitudes, an
+  /// MHA *without* QK-LN saturates softmax (entropy → 0). With QK-LN
+  /// active inside each head, Q and K rows are unit-variance, so
+  /// `Q·K^T / √d_k` magnitudes are bounded by ~`√d_k` no matter how big
+  /// the projection weights get — softmax stays well-distributed and
+  /// attention entropy holds well above zero.
+  ///
+  /// This is the v3.3 target: kill the attention-entropy-collapse failure
+  /// mode that v3.1 and v3.2 both hit. The threshold here is intentionally
+  /// loose — exact entropy depends on causal-mask geometry at this seq_len.
+  ///
+  /// What this test forces you to land:
+  ///   1. Two `Vec<LayerNorm>` fields on `MultiHeadAttention` (Q-path,
+  ///      K-path), `num_heads` long each, dim `d_k`.
+  ///   2. Init them in `MultiHeadAttention::new` (γ=1, β=0 via
+  ///      `LayerNorm::new`).
+  ///   3. Inside the per-head loop in `forward`, call each LN's `forward`
+  ///      on the sliced `h_q`/`h_k` before passing to `attention(...)`.
+  ///      The LN caches can be discarded with `_` for this forward-only
+  ///      test; the backward pass + `MultiHeadAttentionCache` plumbing
+  ///      comes in the next increment.
+  ///
+  /// Math sketch (why this MUST be red before QK-LN, green after):
+  ///   - `w_q` / `w_k` filled with ±30 → unnormed Q rows have entries
+  ///     O(30 · ||input row|| · √d_model) ≈ O(60).
+  ///   - Scores per element ≈ O(60²/√d_k) ≈ O(2500).
+  ///   - softmax(2500) is ~one-hot → row entropy ≈ 0 across all queries.
+  ///   - Post-QK-LN: each row of Q has unit variance, so |h_q[i]| ≤ √d_k.
+  ///     Scores ≤ d_k/√d_k = √d_k ≈ 1.4 per element.
+  ///   - softmax of O(1) logits is well-distributed → row entropy near
+  ///     `ln(allowed_keys)` for each row.
+  ///   - Max possible mean entropy at seq_len=4 under causal mask =
+  ///     (0 + ln2 + ln3 + ln4)/4 ≈ 0.79. Threshold 0.3 leaves wide margin.
+  #[test]
+  fn qk_layernorm_prevents_attention_entropy_collapse() {
+    let mut mha = MultiHeadAttention::new(4, 2);
+    let big = 30.0_f32;
+    let w_qk = Tensor::new(
+      vec![
+        big, -big, big, -big, //
+        -big, big, -big, big, //
+        big, big, -big, -big, //
+        -big, -big, big, big,
+      ],
+      vec![4, 4],
+    );
+    mha.w_q = w_qk.clone();
+    mha.w_k = w_qk.clone();
+    // V and O don't matter for the entropy assertion (entropy is read off
+    // the softmax weights, before they multiply V). Keep them small/sane.
+    mha.w_v = Tensor::new(vec![0.1; 16], vec![4, 4]);
+    mha.w_o = Tensor::new(vec![0.1; 16], vec![4, 4]);
+
+    // 4 tokens, d_model=4, all rows distinct so Q and K rows aren't
+    // accidentally identical (which would give uniform attention for
+    // a degenerate reason that has nothing to do with QK-LN).
+    let input = Tensor::new(
+      vec![
+        1.0, 0.5, -0.3, 0.2, //
+        0.4, -0.6, 0.8, 0.1, //
+        -0.7, 0.3, 0.5, -0.4, //
+        0.6, 0.2, -0.5, 0.7,
+      ],
+      vec![4, 4],
+    );
+
+    let (_out, cache) = mha.forward(&input);
+    let entropy = cache.mean_entropy();
+
+    assert!(
+      entropy > 0.3,
+      "QK-LN should hold mean attention entropy well above 0 in the face \
+       of huge w_q/w_k. Got {entropy}. Without QK-LN this saturates to ~0 \
+       (one-hot softmax); with QK-LN it should be ≈ 0.5–0.8."
+    );
   }
 }
 
