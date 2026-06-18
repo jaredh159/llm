@@ -1,4 +1,4 @@
-use crate::attention::{MultiHeadAttention, MultiHeadAttentionCache};
+use crate::attention::{MhaGrads, MultiHeadAttention, MultiHeadAttentionCache};
 use crate::ffn::{FeedForward, FfnCache};
 use crate::layer_norm::{LayerNorm, LayerNormCache};
 use crate::tensor::Tensor;
@@ -58,6 +58,11 @@ pub struct TransformerBlockGrads {
   pub d_ff_b1: Tensor,
   pub d_ff_w2: Tensor,
   pub d_ff_b2: Tensor,
+  // QK-LayerNorm — one entry per head, in head order
+  pub d_qk_ln_q_gammas: Vec<Tensor>,
+  pub d_qk_ln_q_betas: Vec<Tensor>,
+  pub d_qk_ln_k_gammas: Vec<Tensor>,
+  pub d_qk_ln_k_betas: Vec<Tensor>,
 }
 
 impl TransformerBlock {
@@ -119,11 +124,23 @@ impl TransformerBlock {
     //    and `d_attn_out` (sub-layer). Both equal `d_x1_total`.
     let (d_input, d_attn_out) = Tensor::add_backward(&d_x1_total);
 
-    // 6. Undo attention: `self_attn.backward(norm1_out, d_attn_out)`
-    let (d_norm1_out, d_w_q, d_w_k, d_w_v, d_w_o) =
-      self
-        .self_attn
-        .backward(&cache.norm1_out, &d_attn_out, &cache.self_attn);
+    // 6. Undo attention: `self_attn.backward(norm1_out, d_attn_out)`.
+    // Rebind `d_input` field as `d_norm1_out` — otherwise it shadows the
+    // skip-path `d_input` from line 120 and step 8's residual-1 sum
+    // silently drops the skip contribution.
+    let MhaGrads {
+      d_input: d_norm1_out,
+      d_w_q,
+      d_w_k,
+      d_w_v,
+      d_w_o,
+      d_qk_ln_q_gammas,
+      d_qk_ln_q_betas,
+      d_qk_ln_k_gammas,
+      d_qk_ln_k_betas,
+    } = self
+      .self_attn
+      .backward(&cache.norm1_out, &d_attn_out, &cache.self_attn);
 
     // 7. Undo norm1: `norm1.backward(d_norm1_out, &cache.norm1)`
     let (d_input_from_norm1, d_norm1_gamma, d_norm1_beta) =
@@ -146,6 +163,10 @@ impl TransformerBlock {
       d_ff_b1,
       d_ff_w2,
       d_ff_b2,
+      d_qk_ln_q_gammas,
+      d_qk_ln_q_betas,
+      d_qk_ln_k_gammas,
+      d_qk_ln_k_betas,
     }
   }
 

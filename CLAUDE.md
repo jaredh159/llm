@@ -55,19 +55,23 @@ context.
 - [Stage 17: Checkpointing (+ Gradient Clipping)](./17_checkpointing.md) — complete
 - [Stage 18: Forward Pass Walkthrough (Conceptual)](./18_forward_pass_walkthrough.md) — complete
 - [Stage 19: Multi-Document Corpus + EOS](./19_multi_doc_corpus.md) — complete
+- [Stage 20: QK-LayerNorm (Attention Entropy Collapse Fix)](./20_qk_layernorm.md) — complete
 
 ## Next up
 
 Stage 19's original plan bundled five phases. Phase 1 (multi-doc + EOS)
 shipped as Stage 19; the remaining phases are restructured as their own
-stages below. Original motivation still stands: v2 (bigger than v1)
-trained for 10h+ and ended at eval 4.62 vs v1's 3.82 on the same eval
-set, but each token was seen 55–66× during training — so v1's better
-eval number is contaminated by memorization, and v1-vs-v2 isn't
-unambiguous evidence of a better model. The remaining stages fix the
-methodology before any more big-model attempts.
+stages below. Stage 20 (now complete) split off into the
+attention-entropy-collapse investigation + QK-LayerNorm fix once v3.0 /
+v3.1 / v3.2 runs exposed it. Original methodology motivation still
+stands: v2 (bigger than v1) trained for 10h+ and ended at eval 4.62 vs
+v1's 3.82 on the same eval set, but each token was seen 55–66× during
+training — so v1's better eval number is contaminated by memorization,
+and v1-vs-v2 isn't unambiguous evidence of a better model. The
+remaining stages fix the methodology before any more big-model
+attempts.
 
-### Stage 20: Held-out eval split
+### Stage 21: Held-out eval split
 
 Today's `eval_windows` is sampled from the same `token_ids` the model
 trains on. Eval measures memorization, not generalization. Stage 20
@@ -113,7 +117,7 @@ with corpus size and the encoder isn't optimized for big inputs.
 One-time per fresh init (then cached in checkpoint), but now a
 multi-minute operation, not seconds.
 
-### Stage 21: Training diagnostics
+### Stage 22: Training diagnostics
 
 - Log unclipped gradient norm every `LOG_EVERY` (detects grad-clip
   saturation).
@@ -123,7 +127,7 @@ multi-minute operation, not seconds.
 - Persist full trajectory to `loss.csv` so the curve survives the
   run (v1's mid-curve is gone; v2's stdout was preserved by accident).
 
-### Stage 22: Validation training run + scaling
+### Stage 23: Validation training run + scaling
 
 - Re-calibrate ms/step on the new corpus and pipeline.
 - Run at **v1 shape** (d=96, layers=4, heads=4, d_ff=256, ctx=128, no
